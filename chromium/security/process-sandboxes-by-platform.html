@@ -96,7 +96,16 @@ not a security boundary for files inside <code>DIR_USER_DATA</code>.</p>
 <li>kLibassistant (Ash only)</li>
 <li>kNearby (Ash only)</li>
 <li>kMirroring (MacOS only)</li>
+<li>kWebNNModelCompilation (Windows, macOS)</li>
 </ul>
+<p>Note: On macOS, the <code>kWebNNModelCompilation</code> sandbox
+(<code>sandbox/policy/mac/webnn_model_compilation.sb</code>) permits broad access to the
+user temporary directory (<code>DARWIN_USER_TEMP_DIR</code>) as required by CoreML model
+compilation (<a href="https://crbug.com/562017300">crbug.com/562017300</a>, FB24789855),
+and is not a security boundary for files inside <code>DARWIN_USER_TEMP_DIR</code>. This
+single-purpose compilation process exists to isolate CoreML model compilation
+into a minimal attack surface and remove that directory access from the GPU
+process.</p>
 <div class="_attribution">
   <p class="_attribution-p">
     &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>

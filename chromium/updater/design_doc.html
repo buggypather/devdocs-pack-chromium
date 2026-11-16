@@ -38,7 +38,7 @@ launched on-demand and orchestrate their operations over IPC. The <em>server
 process</em> hosts an engine that conducts most of the work of updating software,
 and it is driven by <em>client processes</em> that issue commands to it and potentially
 display UI to the user.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/965715222a942389bd39b8eb6adb5c6bfd5a8a72/docs/updater/images/architecture.svg" alt="Updater process architecture diagram"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/d3860aaaadb8b68f6c3bff85399d72b58d148c42/docs/updater/images/architecture.svg" alt="Updater process architecture diagram"></p>
 <p>The updater may be installed <em>per-user</em> or <em>system-wide</em>. If installed
 per-user, the updater may lack permissions to update applications owned by
 other users, whereas a system- wide updater can update applications owned by
@@ -87,7 +87,7 @@ except the <code>Crashpad/</code> subtree (if any) in that directory before unpa
 the new installation. This clears out any &quot;broken&quot; prior installation while
 preserving crash reports and updater-specific crash-reporting opt-in flags.</p>
 <h4 id="updater-states">Updater States</h4>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/965715222a942389bd39b8eb6adb5c6bfd5a8a72/docs/updater/images/updater_states.svg" alt="Updater state flowchart"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/d3860aaaadb8b68f6c3bff85399d72b58d148c42/docs/updater/images/updater_states.svg" alt="Updater state flowchart"></p>
 <p>Only one instance per installation is <code>Active</code> at any time. Only the active
 instance is allowed to update applications or modify any of the updater&#39;s state.
 The state of the updater (including the list of applications registered for
@@ -773,6 +773,30 @@ common COM interfaces. The old version will now uninstall itself, including its
 internal and active services.</p>
 <p>Service installation uses the <code>InstallServiceWorkItem</code> for installing and
 rolling back the service.</p>
+<h3 id="mojo-ipc-security">Mojo IPC Security</h3>
+<p>On Windows, <code>UpdateService</code> and <code>UpdateServiceInternal</code> are also served over
+Mojo named pipes (<code>NamedMojoIpcServer</code>):</p>
+<ul>
+<li><strong>System scope</strong>: On Windows 10 RS3+, the server listens first on an
+admin-protected pipe under <code>\ProtectedPrefix\Administrators</code> with a DACL
+that denies <code>FILE_CREATE_PIPE_INSTANCE</code> to non-admin authenticated users,
+preventing pipe squatting while allowing non-admin clients to connect.
+Callers below High integrity are marked untrusted
+(<code>MOJO_SEND_INVITATION_FLAG_UNTRUSTED_PROCESS</code>) so Mojo rejects
+pre-duplicated handle claims, and <code>UpdateService</code> routes non-trusted
+connections to <code>UpdateServiceStubUntrusted</code> (which permits safe update
+checks/updates while rejecting privileged operations such as
+<code>RunInstaller</code>).</li>
+<li><strong>User scope</strong>: Same-user and <code>&gt;= Medium</code> integrity are enforced by the
+kernel on pipe open: <code>NamedMojoServerEndpointConnectorWin</code> claims the first
+pipe instance with <code>FILE_FLAG_FIRST_PIPE_INSTANCE</code> and verifies pipe
+ownership, <code>NamedPlatformChannel</code>&#39;s default DACL (<code>SY</code>/<code>BA</code>/<code>OW</code>) denies
+other standard users, and Windows Mandatory Integrity Control (<code>No-Write-Up</code>
+against <code>FILE_GENERIC_WRITE</code>) plus AppContainer <code>\LOCAL</code> namespace isolation
+deny lower-integrity callers. <code>include_peer_process_info</code> is omitted so a
+Medium-integrity server does not reject elevated (<code>BA</code>/<code>SY</code>) callers whose
+processes it cannot open.</li>
+</ul>
 <h3 id="network">Network</h3>
 <p>On Windows, the updater uses WinHTTP to implement the network.</p>
 <h2 id="macos-specific-notes">macOS-Specific Notes</h2>

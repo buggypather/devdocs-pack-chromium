@@ -5,9 +5,9 @@
 C++ to call Rust.  This direction of Crubit interop
 is fully supported in Chromium (but see the &quot;Caveats&quot; section below).</li>
 <li><code>rust_api_from_cpp</code> enables Rust to call C++.
-It is not yet officially supported in Chromium.
-Information about partial, experimental support can be found in
-<a href="crubit/rust_api_from_cpp"><code>rust_api_from_cpp.md</code></a>.</li>
+This direction of Crubit interop is enabled in Chromium for
+experimentation, but it is not yet officially supported.  More information
+can be found in <a href="crubit/rust_api_from_cpp"><code>rust_api_from_cpp.md</code></a>.</li>
 </ul>
 <p>Notes:</p>
 <ul>
@@ -20,17 +20,17 @@ Crubit as the primary C++/Rust interop solution for Chromium.</li>
 </ul>
 <h2 id="caveats">Caveats</h2>
 <ul>
-<li><p><strong>Some directories cannot use Crubit:</strong> The Android project&#39;s
-Soong/bp build system
-does not support Crubit at this point. Consequently, Crubit cannot be
-used in <code>//base</code>, <code>//net</code>, or
+<li><p><strong>Some directories cannot use <code>rust_api_from_cpp</code>:</strong>
+The Android project&#39;s Soong/bp build system
+does not support <code>rust_api_from_cpp</code> at this point.
+Consequently, it cannot be used in <code>//base</code>, <code>//net</code>, or
 <a href="https://source.chromium.org/chromium/chromium/src/+/main:components/cronet/android/dependencies.txt">other directories</a>
 that <a href="https://github.com/chromium/chromium/blob/HEAD/components/cronet/README.md">Cronet</a> depends on.
-This is tracked in <a href="https://crbug.com/535682335">https://crbug.com/535682335</a>.</p>
+This is tracked in <a href="https://crbug.com/576651451">https://crbug.com/576651451</a>.</p>
 <ul>
-<li>Note that it&#39;s fine to use Crubit in code that <em>runs</em> on Android
-(e.g. the <a href="https://crrev.com/c/7749970">QR code generator</a>), so
-long as it doesn&#39;t need to be compiled by the Android project.</li>
+<li>Note that it is okay to use <code>cpp_api_from_rust</code> in those directories.</li>
+<li>Also note that it&#39;s fine to use <code>rust_api_from_cpp</code> in code that <em>runs</em> on
+Android so long as it doesn&#39;t need to be compiled by the Android project.</li>
 </ul>
 </li>
 <li><p><strong>2nd-party project limitations:</strong> In principle, Crubit will work in

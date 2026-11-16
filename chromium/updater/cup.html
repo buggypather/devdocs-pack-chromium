@@ -1,6 +1,7 @@
 <h1>Client Update Protocol (CUP)</h1>
-<p>CUP is an HTTP protocol extension used to secure communication with CUP-capable
-servers when TLS is untrustworthy or impractical for other reasons.</p>
+<p>CUP is a protocol, typically carried over HTTP, used to secure communication
+with CUP-capable servers when TLS is untrustworthy or impractical for other
+reasons.</p>
 <p>CUP provides:</p>
 <ul>
 <li>Integrity of the client&#39;s request body.</li>
@@ -19,10 +20,10 @@ servers when TLS is untrustworthy or impractical for other reasons.</p>
 <ul>
 <li>Control of both the client and server.</li>
 </ul>
-<p>Current CUP communications are secured by an ECDSA key pair. The client has the
-public key hardcoded into the application binary. The server signs
-request-response pairs with the private key, and the client verifies using the
-public key.</p>
+<p>CUP communications are secured by a digital signature algorithm (for example,
+ECDSA or ML-DSA). The client has the public key hardcoded into the application
+binary. The server signs request-response pairs with the private key, and the
+client verifies using the public key.</p>
 <p>In Chromium, CUP keys are rotated annually. Each key pair has a corresponding
 version number. To interoperate with old clients, the server must keep all
 historical versions of the key, and be prepared to sign with any of them. The
@@ -30,48 +31,42 @@ client should only keep a single version (whichever was most recent at compile
 time).</p>
 <h2 id="details">Details</h2>
 <h3 id="description">Description</h3>
-<p>The server publishes an elliptic curve field/equation and a public key curve
-point to be used by the client. In practice, these values are hardcoded into
-each client at compile time.</p>
 <p>For each request, the client assembles three components:</p>
 <ol>
 <li>The message body (the request body to be sent to the server).</li>
 <li>A random value to be used as a nonce for freshness (at least 256 bits).</li>
 <li>A code to identify the public key the client will use to verify this
-request. The client converts the public key id and nonce to a string: the
-public key is converted to decimal, and the nonce to any url-safe encoding.</li>
+request. The key ID also determines the signature algorithm.</li>
 </ol>
-<p>The client stores the request body in a buffer, in UTF-8 format; it
-appends the keyid/nonce string to this buffer. It calculates a SHA-256 hash of
-this combined buffer, which it stores for validation later. It sends the
-request and the keyid/nonce string to the server.</p>
-<p>The server receives the request body, public key id, and nonce; it performs
-the same appending operation, and computes the SHA-256 hash of the received data
-buffer.</p>
-<p>The server attempts to find a matching ECDSA private key for the specified
-public key id, returning an HTTP error if no such private key exists. Finally,
-it assembles the response body.</p>
-<p>Before sending, the server stores the response body (also in UTF-8) in a
-buffer. It appends the computed SHA-256 hash of the request body+keyid+nonce to
-the buffer. It then calculates an ECDSA signature over that combined buffer,
-using the server’s private key. It sends the ECDSA signature and the response
-body + client hash back to the user.</p>
-<p>The client receives the response body, observed client hash, and ECDSA signature.
-The client compares the observed client hash to its stored request hash. If
-there is a mismatch, then either the request or response have been tampered with
-and the response is rejected.</p>
-<p>The client concatenates the request hash to the response body, and verifies the
-signature using its public key. If verification fails, then either the request
-or response have been tampered with and the response is rejected.</p>
+<p>The client joins the key ID and nonce into a string <code>cup2key = &lt;key_id&gt;:&lt;nonce&gt;</code>
+and computes <code>request_hash = SHA-256(request_body)</code>. It stores both, and sends
+the request body, <code>cup2key</code>, and <code>request_hash</code> to the server.</p>
+<p>The server:</p>
+<ol>
+<li>Finds the private key for the key ID, or returns an error.</li>
+<li>Builds the response body.</li>
+<li>Computes
+<code>inner_hash = SHA-256(request_hash | SHA-256(response_body) | cup2key)</code>,
+where <code>|</code> is concatenation and <code>cup2key</code> is in UTF-8.</li>
+<li>Signs <code>inner_hash</code> with the private key, and returns the signature and its
+<code>request_hash</code> with the response body.</li>
+</ol>
+<p>The client accepts the response only if:</p>
+<ol>
+<li>The returned request hash matches its stored <code>request_hash</code>.</li>
+<li>The signature verifies against an <code>inner_hash</code> that the client builds from
+its stored <code>request_hash</code>, the received response body, and the <code>cup2key</code> it
+sent.</li>
+</ol>
 <h3 id="http-implementation">HTTP Implementation</h3>
-<p>The request body is a POST body. The key ID and nonce, are transmitted in a
-query parameter appended to the requested URL, using the format <code>&amp;cup2key=%d:%u</code>
-where the first parameter is the key ID, the second is the freshness nonce.</p>
+<p>The request body is a POST body. The key ID and nonce are transmitted in a
+query parameter appended to the requested URL, using the format
+<code>&amp;cup2key=&lt;key_id&gt;:&lt;nonce&gt;</code>.</p>
 <p>For debugging purposes, the request hash is sent to the server using a query
 parameter appended to the requested URL, using the format <code>&amp;cup2hreq=%s</code> where
 %s is the lowercase hexadecimal value of the hash (in big-endian format).</p>
-<p>The server returns the ECDSA signature and the request hash it computed in at
-least one of three forms:</p>
+<p>The server returns the signature and the request hash it computed in at least
+one of three forms:</p>
 <ol>
 <li>The <code>X-Cup-Server-Proof</code> HTTP header, with the value in the format
 <code>signature:hash</code>.</li>
@@ -84,12 +79,32 @@ falling back to form 2 only if form 1 is not present, and falling back to form 3
 only if form 1 and 2 are not present.</p>
 <p>In practice, multiple forms allow the communication to navigate different types
 of proxies that mutate request headers.</p>
-<p>In all forms, <code>signature</code> is a DER-encoded ASN.1 sequence of &quot;R&quot; and &quot;S&quot;,
-rendered in lowercase hexadecimal representation.</p>
+<p>In all forms, <code>signature</code> is the signature rendered in lowercase hexadecimal
+representation. Its encoding depends on the signature algorithm.</p>
 <p>In all forms, <code>hash</code> is a 256-bit value rendered in lowercase hexadecimal
 representation (big-endian).</p>
+<h3 id="chromium-implementation">Chromium Implementation</h3>
+<p>Chromium clients verify ML-DSA-44 signatures. ML-DSA is designed to resist
+attacks by quantum computers, which ECDSA is not. Older clients verify ECDSA
+(P-256) signatures, so servers must continue to support both.</p>
+<p>The key ID depends on the algorithm:</p>
+<ul>
+<li>ML-DSA-44: <code>ML-DSA-44-&lt;version&gt;</code>.</li>
+<li>ECDSA: the version number in decimal.</li>
+</ul>
+<p>Chromium base64url-encodes the nonce.</p>
+<p>The signature depends on the algorithm:</p>
+<ul>
+<li>ML-DSA-44: the signed message is <code>inner_hash</code>. The signature is the
+canonical byte representation of the ML-DSA-44 signature as defined in
+FIPS 204 (2,420 bytes).</li>
+<li>ECDSA: ECDSA with SHA-256 over <code>inner_hash</code>, so the signed digest is
+<code>SHA-256(inner_hash)</code>. The signature is a DER-encoded ASN.1 sequence of &quot;R&quot;
+and &quot;S&quot;.</li>
+</ul>
 <h3 id="k-repetition">K-Repetition</h3>
-<p>A grave danger in any system involving ECDSA is the danger of K repetition.</p>
+<p>A grave danger in any system involving ECDSA is the danger of K repetition.
+ML-DSA is not vulnerable to this attack.</p>
 <p>Computing an ECDSA signature starts with selecting a random 256-bit integer,
 called K. The combination of K and the public key are used to produce the first
 half of the signature, called R; the values of R, K, the private key, and the

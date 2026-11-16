@@ -2,6 +2,9 @@
 <p>This document describes the fundamental security architecture and assumptions of
 Chromium, which is called the &quot;security model&quot; of Chromium. It also describes
 common types of violations of that model, which are attacks against Chromium.</p>
+<p>Before auditing or filing a bug, check for a <code>SECURITY.md</code> file in the target
+directory and its parent directories. Component <code>SECURITY.md</code> files take
+precedence over this document.</p>
 <p>Some parts of this document make reference to V8 as well. V8 can be built as a
 standalone tool called &quot;d8&quot;, which is useful for finding or demonstrating some
 kinds of attacks.</p>
@@ -15,7 +18,9 @@ utility processes. Each process except the browser process is inside a
 &quot;sandbox&quot;, which uses primitives supplied by the OS to constrain what that
 process can do. The sandbox is different for each type of process. Renderer and
 utility processes have the strongest sandbox, the network and GPU processes have
-weaker sandboxes, and the browser process has no sandbox at all.</p>
+weaker sandboxes, and the browser process has no sandbox at all. Some sandboxed
+service processes (such as On-Device Model and Tracing) are shared across sites.
+Compromising them can leak cross-site data.</p>
 <p>Communication between processes happens over an IPC system named Mojo. Mojo
 sends messages between processes, with serialization and deserialization at
 either end, and can also pass file handles and some other kinds of object
@@ -30,6 +35,15 @@ restricted is documented in
 designed to hold even if an attacker can run arbitrary native code in a renderer
 process (after exploiting a separate bug).  For more information about Site
 Isolation please read <code>//content/SECURITY.md</code>.</p>
+<p>Only assume an attacker can compromise a process that loads their content (such
+as a web renderer or <code>chrome-untrusted://</code> renderer). Do not assume compromise
+of spare renderers, error pages, <code>chrome://</code> WebUI, DevTools, special origins
+(such as the Chrome Web Store), component extensions, or 3P default search
+engine processes.</p>
+<p><code>content::StoragePartition</code> is a browser-enforced security boundary. By
+contrast, Privacy Sandbox storage partitioning, Fenced Frames, Third-Party
+Cookie Blocking, and <code>:visited</code> top-level site partitioning are privacy
+features, not process-isolated boundaries.</p>
 <p>If <code>compromised-renderers.md</code> documents that a compromised renderer cannot do
 something (e.g., spoof the <code>Sec-Fetch-Site</code> or <code>Origin</code> HTTP request headers),
 then bypassing this restriction is a security bug.</p>
@@ -133,7 +147,9 @@ attacker-supplied arguments</li>
 from JavaScript. If that does not work for some reason, the proof of concept
 <strong>may</strong> be in the form of a patch intended to apply to the Chromium source tree.
 If so, this patch must modify code that is only executed in the renderer, to
-simulate a compromised renderer process.</p>
+simulate a compromised renderer process. Never patch browser process code, add
+test-only observers or delegates, or simulate native OS nested loops with
+<code>base::RunLoop</code>.</p>
 <p>Anything that does not lead to one of these consequences is almost certainly not
 a valid proof of concept for an escalated code execution bug.</p>
 <h3 id="renderer-code-execution">Renderer Code Execution</h3>
@@ -147,11 +163,12 @@ memory</li>
 Webassembly program to be compiled into code which corrupts memory when run</li>
 </ul>
 <p>For V8, code compiled from attacker-supplied Javascript or Webassembly is
-executed inside a &quot;heap sandbox&quot;, which confines memory reads and writes
-performed by that compiled code to a certain region. Bugs which allow for
-reading or writing memory outside the heap sandbox are &quot;heap sandbox escapes&quot;
-and are very valuable bugs. Bugs which allow for reading or writing memory
-inside the heap sandbox are less valuable but still valuable.</p>
+executed inside a &quot;heap sandbox&quot;, which confines memory writes performed by that
+compiled code to a certain region. Bugs that allow writing memory outside the
+heap sandbox are &quot;heap sandbox escapes&quot; and must reproduce with
+<code>--run-as-sandbox-security-poc</code>. Out-of-sandbox read-only access is not a
+security bug. Bugs that corrupt memory inside the heap sandbox are also valid
+security bugs.</p>
 <p>For this kind of bug, the proof of concept must either:</p>
 <ul>
 <li>Cause the renderer process to crash with an ASAN failure indicating an
@@ -163,10 +180,13 @@ or</li>
 </ul>
 <p>Not all DCHECK failures in V8 or d8 are security bugs, but many are, so to be
 conservative we assume that all of them are security bugs until we are confident
-they are not.</p>
-<p>Any proof of concept that uses d8 <strong>must</strong> use <code>--run-as-security-poc</code>, in
+they are not. For V8 heap sandbox escapes, DCHECK failures are ignored unless
+release execution writes outside the sandbox.</p>
+<p>Any proof of concept that uses d8 <strong>must</strong> use <code>--run-as-security-poc</code> (or
+<code>--run-as-sandbox-security-poc</code> for sandbox escapes), in
 addition to any other command-line arguments it needs. Proofs of concept that do
-not work with <code>--run-as-security-poc</code> are not security bugs.</p>
+not work with these flags are not security bugs. V8 Inspector bugs must
+reproduce in <code>inspector-test</code>, not <code>d8 --enable-inspector</code>.</p>
 <h3 id="cross-site-bugs">Cross-Site Bugs</h3>
 <p>A security bug that allows for one origin to either read data from another
 origin or run code in another origin is a cross-site bug. There are some
@@ -196,7 +216,7 @@ proof of concept.</p>
 <p>There are some common kinds of reports which are <strong>not</strong> security bugs in
 Chromium:</p>
 <ul>
-<li>CHECK failures</li>
+<li>CHECK, SBXCHECK, UNREACHABLE, or <code>mojo::ReportBadMessage()</code> failures</li>
 <li>DCHECK failures outside V8</li>
 <li>Out-of-bounds accesses of STL containers or base::span via operator[]</li>
 <li>Null pointer reads and writes with small offsets (&lt;= 32 KiB)</li>
@@ -212,17 +232,29 @@ even outright crashes</li>
 <li>Bugs in other apps reachable via Intents or external URL handlers from
 Chromium</li>
 <li>Bugs in dependencies of Chromium which are not reachable in Chromium itself</li>
-<li>Bugs in tests</li>
+<li>Bugs in tests, or PoCs that patch browser code, use hypothetical observers,
+or call internal C++ methods directly</li>
 <li>Causing AI features in Chromium to emit misleading or harmful output by
 entering a crafted prompt</li>
-<li>Bugs that use an unsupported flag or feature, including:<ul>
+<li>Bugs that use an unsupported, developer-only, or experimental flag or feature,
+including:<ul>
 <li><code>--single-process</code></li>
 <li>any flag whose name contains <code>unsafe</code></li>
 <li>SwiftShader</li>
 </ul>
 </li>
-<li>Bugs that use d8, but don&#39;t reproduce with <code>--run-as-security-poc</code> added to
-the command line.</li>
+<li>Bugs that use d8, but don&#39;t reproduce with <code>--run-as-security-poc</code> (or
+<code>--run-as-sandbox-security-poc</code>) added to the command line.</li>
+<li>V8 heap sandbox read-only bypasses, <code>_Hole</code> sentinel leaks without an exploit,
+unsupported <code>%</code> runtime calls, or <code>d8 --enable-inspector</code> bugs.</li>
+<li>Corrupting or ASAN-poisoning <code>ipcz</code> shared memory (<code>NodeLinkMemory</code>) without
+corrupting peer private memory.</li>
+<li>Missing browser-process user activation checks, or renderer-side Permissions
+Policy trust and missing worker Permissions Policy checks.</li>
+<li>A compromised renderer bypassing intra-process privacy features (Fenced
+Frames, Storage Partitioning, 3PCB, <code>:visited</code> top-level site, Client Hints),
+page lifecycle states (BFCache, Prerender), or Safe Browsing.</li>
+<li>Accessing a Blob when its unguessable UUID is already known.</li>
 <li>Bugs that require an attacker to have created or dropped files onto the system
 in advance</li>
 <li>Bugs that require physical access of any kind</li>
@@ -239,12 +271,29 @@ preferences (<code>Local State</code>), or plant symlinks/FIFOs in <code>DIR_USE
 subvert browser-process file operations. Browser-process accesses to
 <code>DIR_USER_DATA</code> are not a security boundary against processes that can write
 to <code>DIR_USER_DATA</code>.</li>
+<li>Attacks that rely on a compromised WebNN model compilation process on macOS
+(whose sandbox, <code>sandbox/policy/mac/webnn_model_compilation.sb</code>, permits broad
+access to the user temporary directory, <code>DARWIN_USER_TEMP_DIR</code>, as required by
+CoreML model compilation; see
+<a href="https://crbug.com/562017300">crbug.com/562017300</a> and Apple Feedback
+FB24789855) to modify files, plant symlinks or FIFOs, or subvert file
+operations in <code>DARWIN_USER_TEMP_DIR</code>. File operations in
+<code>DARWIN_USER_TEMP_DIR</code> are not a security boundary against the WebNN compiler
+process. The single-purpose WebNN compilation process was created
+specifically to move CoreML model compilation into a minimal attack surface
+and remove this broad temporary directory access from the GPU process.</li>
 </ul>
 <p>These are not security bugs, regardless of how easy they are to trigger. Under
 no circumstances is something matching an entry in this list a security bug.</p>
 <h2 id="reporting-bugs">Reporting Bugs</h2>
 <p>When reporting a bug:</p>
 <ul>
+<li><strong>You must attach a &quot;repro.json&quot; file to every report. This is critical:
+without it, your report cannot be reproduced automatically.</strong> It tells the
+reproduction system how to reproduce your bug: environment, build, flags, and
+which attached files to use. Follow the format in
+<a href="https://github.com/chromium/chromium/blob/HEAD/agents/skills/vuln-report-check/references/repro_config.md"><code>repro_config.md</code></a>
+exactly.</li>
 <li>Do not log <em>anything</em> as part of your proof of concept. If your bug is
 legitimate, it must have external, observable consequences as described above.
 Log messages can be misleading, and we will ignore them when assessing your
@@ -316,7 +365,7 @@ http.server.ThreadingHTTPServer(('', 8000), Handler).serve_forever()</pre>
 <code>ln -s &lt;chromium-out-dir&gt;/gen gen</code>.</p>
 </li>
 <li><p>For bugs that simulate a compromised renderer with a source patch, a
-single unified diff called &quot;poc.patch&quot;. This patch must only change code
+single unified diff called &quot;patch.diff&quot;. This patch must only change code
 that runs in the renderer.</p>
 </li>
 <li><p>For bugs that have a demonstration video, a single mp4 file called
@@ -334,7 +383,20 @@ files contained in the extension separately</strong>, along with the zipped exte
 </li>
 </ul>
 <p>In general, a shorter bug report is better. Bug reports should be as short as
-possible, but no shorter.</p>
+possible, but no shorter. The report text must be at most 8,000 characters; put
+long logs and stack traces in attached files instead.</p>
+<h3 id="before-submitting">Before submitting</h3>
+<p>Run the <a href="https://github.com/chromium/chromium/blob/HEAD/agents/skills/vuln-report-check/SKILL.md"><code>vuln-report-check</code></a>
+skill on your draft report and every file you plan to attach. Fix every &quot;Must
+fix&quot; finding before you submit.</p>
+<p>If you cannot load skills, run the checker directly (Python 3.10 or later, no
+other dependencies):</p>
+<pre data-language="bash">python3 agents/skills/vuln-report-check/check.py --report report.md \
+    repro.json poc.html</pre>
+<p>Without a Chromium checkout, download the skill folder from
+<a href="https://chromium.googlesource.com/chromium/src/+archive/refs/heads/main/agents/skills/vuln-report-check.tar.gz">https://chromium.googlesource.com/chromium/src/+archive/refs/heads/main/agents/skills/vuln-report-check.tar.gz</a>.</p>
+<p>Do not paste the checker output into the report. Passing the checks speeds up
+triage but does not guarantee automatic reproduction.</p>
 <h2 id="further-reading">Further Reading</h2>
 <p>The docs/security directory contains other security-related documentation. You
 should also consult the README.md and SECURITY.md files for the directories you

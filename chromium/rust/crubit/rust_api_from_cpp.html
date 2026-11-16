@@ -7,11 +7,12 @@ This document provides instructions for using <code>rust_api_from_cpp</code> in 
 <p>See <a href="crubit"><code>//docs/rust/crubit/README.md</code></a> for general information about
 Crubit, including Crubit availability in projects other than Chromium.</p>
 <h2 id="availability">Availability</h2>
-<p><code>rust_api_from_cpp</code> support is currently considered experimental and unstable.
-The <code>rust_api_from_cpp</code> GN template can only be used when the
-<code>enable_rust_api_from_cpp</code> GN arg is <code>true</code>.  It defaults to <code>false</code> (see
-<code>//build/config/rust.gni</code>), but can be set to <code>true</code> in <code>args.gn</code> for local
-experimentation.</p>
+<p><code>rust_api_from_cpp</code> is enabled in Chromium builds (see
+<code>enable_rust_api_from_cpp</code> in <code>//build/config/rust.gni</code>), so that it can be
+used for experimentation.  It is <strong>not yet officially supported</strong>: the Rust in
+Chrome team is currently testing it in <code>//content</code>.  Until official support is
+announced, expect that some C++ constructs don&#39;t get Rust bindings yet, and
+that the generated Rust APIs may change.</p>
 <p>TODO(<a href="https://crbug.com/40226863">https://crbug.com/40226863</a>): Edit this section once we officially declare
 and announce support for using <code>rust_api_from_cpp</code>.</p>
 <h2 id="generating-rust-bindings-for-a-c-target">Generating Rust bindings for a C++ target</h2>
@@ -85,7 +86,7 @@ inspected in <code>&lt;out_dir&gt;/gen/some/dir/foo_rs_api.rs</code>.  For examp
 <pre data-language="sh">$ head -3 out/rel/gen/build/rust/tests/test_rust_api_from_cpp/self_contained_target_rs_api.rs
 // Automatically @generated Rust bindings for the following C++ target:
 // //build/rust/tests/test_rust_api_from_cpp:self_contained_target_rs_api
-// Features: supported, types</pre>
+// Features: ...</pre>
 <h2 id="specifying-binding-dependencies">Specifying binding dependencies</h2>
 <p>If public APIs from <code>public_headers</code> use types from another C++ target, then
 the bindings for that other target need to be listed in the <code>bindings_deps</code>
@@ -195,16 +196,39 @@ movable.  For more details please see the following sections of the Crubit book:
 <li><a href="https://crubit.rs/cpp/classes_and_structs.html#rust_movable">&quot;Rust-movable classes&quot;</a>
 (generic introduction)</li>
 <li><a href="https://crubit.rs/cpp/cookbook#rust_movable">&quot;Making types Rust-movable&quot;</a>
-(tips for making a C++ object Rust-movable).  Some extra notes about
-<code>TRIVIAL_ABI</code>:<ul>
-<li>Note that in Chromium <code>TRIVIAL_ABI</code> from <code>base/compiler_specific.h</code>
-should be used instead of the equivalent Abseil macro.</li>
-<li>Note that Crubit docs and
+(tips for making a C++ object Rust-movable).<ul>
+<li>In Chromium <code>TRIVIAL_ABI</code> from <code>base/compiler_specific.h</code>
+should be used instead of the equivalent Abseil macro that is mentioned
+in Crubit docs.</li>
+<li>Crubit docs and
 [Clang docs](<a href="https://clang.llvm.org/docs/AttributeReference.html#trivial-abi:~:text=objects%20that%20contain%20pointers%20to%20themselves%20or%20otherwise%20depend%20on%20their%20address%20(or%20the%20address%20or%20their%20subobjects)">https://clang.llvm.org/docs/AttributeReference.html#trivial-abi:~:text=objects%20that%20contain%20pointers%20to%20themselves%20or%20otherwise%20depend%20on%20their%20address%20(or%20the%20address%20or%20their%20subobjects)</a>
-point out that misusing <code>TRIVIAL_ABI</code> can lead to
+point out that misusing <code>TRIVIAL_ABI</code> and
+<code>CRUBIT_UNSAFE_BITWISE_RELOCATABLE</code> can lead to
 Undefined Behavior (UB) - e.g. when the attribute is applied to
 objects that are not
-<a href="https://github.com/google/crubit/blob/4fd627869b9e9becbf4c041f7a511102c2db4ce1/docs/design/bitwise_relocatable.md?plain=1#L35-L52">bitwise-relocatable (as defined by Crubit)</a>.</li>
+<a href="https://github.com/google/crubit/blob/4fd627869b9e9becbf4c041f7a511102c2db4ce1/docs/design/bitwise_relocatable.md?plain=1#L35-L52">bitwise-relocatable (as defined by Crubit)</a>.
+<a href="https://docs.google.com/document/d/1Bw3j_2JI4MeF8xDPb8pkQX2_6hNhCmqfragmENwLy8k/edit?usp=sharing">A separate technical note</a>
+discusses safety guardrails that are being added to Chromium to prevent
+misuse (and justification why the remaining risk is small and acceptable).</li>
+<li>It is okay to annotate <code>std::string</code> fields in Chromium with
+<code>CRUBIT_BITWISE_RELOCATABLE_STD_STRING_ONLY_ON_LIBCXX</code>.  In particular,
+<code>docs/toolchain_support.md</code>
+<a href="https://source.chromium.org/chromium/chromium/src/+/main:docs/toolchain_support.md;l=12-20;drc=beb265c95efca57a10dd9c107239e4394226e559">says</a>:
+that Chromium supports &quot;a single [...] STL implementation (<code>libc++</code>)&quot;
+and relies on &quot;trivially-relocatable <code>std::string</code> implementation&quot;.</li>
+<li>Quick cheat sheet / decision tree:<ul>
+<li>Smart pointers: Use <code>TRIVIAL_ABI</code> (ABI of passing values via registers
+makes sense for pointers and potentially for other small types;  this
+also helps with performance of <code>std::vector&lt;TSmartPointer&gt;</code>).</li>
+<li>Value types (likely to be passed by value and/or stored as local
+variables): consider marking them as
+<code>CRUBIT_UNSAFE_BITWISE_RELOCATABLE</code> if feasible and safe. See
+<a href="https://crrev.com/c/8758812">https://crrev.com/c/8758812</a> for an example of how <code>GURL</code> and
+<code>url::Origin</code> were made Rust-movable.</li>
+<li>Other C++ types - don&#39;t make them Rust movable unless
+Rust ergonomics or the overhead of heap-allocation are unacceptable.</li>
+</ul>
+</li>
 </ul>
 </li>
 <li><code>ctor</code> crate documentation (support for in-place construction and mutation of

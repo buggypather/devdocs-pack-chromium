@@ -18,6 +18,7 @@ It captures important metrics such as</p>
 <li>tab_search:close_and_open:2020 - Test open, close and reopen Tab Search UI</li>
 <li>tab_search:scroll_up_and_down:2020 - Test srolling down, up and down 100 tabs, before all tabs are loaded</li>
 </ul>
+<p>Equivalent <code>organizer_panel:*</code> stories (in <a href="https://github.com/chromium/chromium/blob/HEAD/tools/perf/page_sets/desktop_ui/organizer_panel_story.py">organizer_panel_story.py</a>) cover the same scenarios for the Organizer Panel UI (<code>organizer_panel:top10:2020</code>, <code>organizer_panel:top50:2020</code>, <code>organizer_panel:top10:loading:2020</code>, <code>organizer_panel:top50:loading:2020</code>, <code>organizer_panel:close_and_open:2020</code>, <code>organizer_panel:close_and_open:loading:2020</code>, <code>organizer_panel:scroll_up_and_down:2020</code>, <code>organizer_panel:*_recently_closed</code>, <code>organizer_panel:clean_slate</code>, and <code>organizer_panel:measure_memory:*</code>).</p>
 <p>For more information please see this <a href="https://docs.google.com/document/d/1-1ijT7wt05hlBZmSKjX_DaTCzVqpxbfTM1y-j7kYHlc?usp=sharing">doc</a>.</p>
 <h2 id="run-the-benchmark-on-pinpoint">Run the benchmark on pinpoint</h2>
 <p>In most cases, you only need to run the benchmark on <a href="https://pinpoint-dot-chromeperf.appspot.com/">pinpoint</a> before/after a CL that may have performance impact. If you don&#39;t have platform requirement linux-perf is recommended since they are the most stable trybots for this benchmark.</p>

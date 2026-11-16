@@ -1,0 +1,107 @@
+<h1>Chromium Engineering Principles</h1>
+<p>The goal of this document is to help Chromium engineers make good decisions,
+faster. It provides principled defaults for balancing design and implementation
+trade-offs. These principles are a starting point, not a rule; when they
+conflict with local <code>OWNERS</code>, we defer to them to better understand the needs
+of their part of the codebase.</p>
+<h2 id="judgment--scope">Judgment &amp; Scope</h2>
+<ul>
+<li><strong>Strive for pragmatism.</strong><ul>
+<li>Assume code will live roughly as long as it has already lived. Be a bit
+more lenient when reviewing new or prototype code so long as its impact
+is localized; if the code survives, plan on making it more solid over
+time.</li>
+</ul>
+</li>
+<li><strong>Scrutiny scales with reach.</strong><ul>
+<li>Spend design and review energy in proportion to how expensive a decision
+is to change later. Internal implementations and local interfaces with
+few callers are cheap to refactor, so don&#39;t over-scrutinize them.
+Widely used interfaces (and cross-team boundaries) constrain many
+callers and are costly to change—invest proportionally more care there.</li>
+</ul>
+</li>
+<li><strong>Avoid premature abstraction and generalization.</strong><ul>
+<li>Design for the concrete consumers that exist today; wait for a second
+concrete consumer before extracting a shared abstraction.</li>
+<li>Abstraction adds immediate cost (layering, indirection, harder-to-read
+code) for a hypothetical future use case, and the abstraction may not
+match what the second use case actually needs. See also
+<a href="https://github.com/chromium/chromium/blob/HEAD/components/README.md">About <code>//components</code></a>.</li>
+</ul>
+</li>
+</ul>
+<h2 id="architecture--dependencies">Architecture &amp; Dependencies</h2>
+<ul>
+<li><strong>Keep features modular.</strong><ul>
+<li>Tangled dependencies slow down incremental builds and make features hard
+to reason about, test, or modify in isolation.</li>
+<li>Group each feature in its own directory with a narrow public API, and
+avoid circular dependencies.</li>
+<li>Don&#39;t directly couple unrelated sibling features; coordinate through a
+higher layer or an observer/delegate interface instead.</li>
+</ul>
+</li>
+<li><strong>Inject dependencies.</strong><ul>
+<li>Pass the needed objects directly into the constructor rather than
+pulling from god objects or global state, so dependencies stay
+explicit, coupling stays narrow, and unit testing is straightforward.</li>
+</ul>
+</li>
+<li><strong>Prefer explicit lifetimes and scoped state ownership.</strong><ul>
+<li>Tie mutable state to an explicit owner and scope (such as a profile,
+window, or tab) rather than storing it in process-global singletons,
+so initialization order, teardown, and test isolation remain
+predictable.</li>
+</ul>
+</li>
+<li><strong>Reduce the number of unique configurations.</strong><ul>
+<li>Prefer run-time flags over compile-time flags or new GN args (e.g.,
+unnecessary <code>BUILDFLAG(ENABLE_FOO)</code> conditionals)—we don&#39;t build every
+compile-time configuration, and unbuilt code rots.</li>
+<li>Prefer good defaults over permanent run-time flags, and clean up
+temporary flags once launched. Experimental flags and kill switches are
+encouraged, but flag combinations cannot all be tested and stale flags
+bloat the codebase.</li>
+</ul>
+</li>
+</ul>
+<h2 id="code--testing">Code &amp; Testing</h2>
+<ul>
+<li><strong>Code for clarity and simplicity.</strong><ul>
+<li>Code is read far more often than it is written. Optimize for the
+engineer who opens this file in five years with a crash report and no
+context. Avoid &quot;clever&quot; code.</li>
+</ul>
+</li>
+<li><strong>Test the public interface; be careful testing internal implementation.</strong><ul>
+<li>Testing the public interface lets another developer swap out or upgrade
+the implementation without breaking unrelated tests.</li>
+<li>Testing internal implementation makes it harder for someone external to
+tell which breaking tests matter and which are implementation details.</li>
+<li>If you really want to test internals, consider extracting that logic
+into its own testable class.</li>
+</ul>
+</li>
+<li><strong>Be respectful of user resources.</strong><ul>
+<li>Chromium runs on users&#39; own devices, often alongside many other tabs and
+apps. Do not trade user memory, battery, startup time, or bandwidth for
+implementation convenience—prefer lazy, on-demand work over eager
+initialization, background polling, or keeping unused state alive.</li>
+</ul>
+</li>
+</ul>
+<h2 id="see-also">See Also</h2>
+<ul>
+<li><a href="chrome_browser_design_principles"><code>//chrome/browser</code> design principles</a></li>
+<li><a href="accountability">Accountability of Authors and Reviewers</a></li>
+<li><a href="cl_tips">CL Tips</a></li>
+<li><a href="flag_guarding_guidelines">Chromium Flag Guarding Guidelines</a></li>
+<li><a href="https://github.com/chromium/chromium/blob/HEAD/styleguide/c++/c++.md">C++ Style Guide</a></li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/engineering_principles.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/engineering_principles.md</a>
+  </p>
+</div>

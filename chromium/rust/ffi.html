@@ -18,10 +18,11 @@ subset of the language.</p>
 <p><strong>In the future</strong>, we intend to recommend <a href="https://crubit.rs">Crubit</a> for new
 code (tracked in <a href="https://crbug.com/351793625">https://crbug.com/351793625</a>). Chromium now supports
 <code>cc_bindings_from_rs</code> (aka <code>cpp_api_from_rust</code>) for calling Rust from C++.
-However, because the Android build system does not yet support Crubit, it cannot be used in
-<code>//base</code>, <code>//net</code>, or other dependencies of Cronet (see <a href="https://crbug.com/535682335">https://crbug.com/535682335</a>).
-The reverse direction (Rust calling C++) is not yet supported, but integration
-is underway. See <a href="crubit"><code>crubit/README.md</code></a> for details.</p>
+The reverse direction (Rust calling C++) is enabled for experimentation, but is
+not yet officially supported (note that the Android build system does not yet
+support it, so it is unavailable in dependencies of Cronet - see
+<a href="https://crbug.com/576651451">https://crbug.com/576651451</a>). See <a href="crubit"><code>crubit/README.md</code></a> for
+details.</p>
 <p>Chromium <strong>does not support any other FFI tools</strong> (e.g.
 <a href="https://github.com/mozilla/cbindgen"><code>cbindgen</code></a> or
 <a href="https://github.com/HKalbasi/zngur"><code>zngur</code></a>), and we do not plan to support

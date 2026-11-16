@@ -4,18 +4,28 @@ security issues in the products they release. This document contains guidelines
 for how to rate these issues. Check out our
 <a href="https://www.chromium.org/Home/chromium-security/security-release-management">security release management page</a>
 for guidance on how to release fixes based on severity.</p>
-<p>Any significant mitigating factors will generally reduce an issue&#39;s severity by
-one or more levels:</p>
+<p>This guide provides project-wide rules for Chromium. Before rating an issue,
+also check any <code>SECURITY.md</code> file in the affected component&#39;s directory (or
+ancestor directories) for component-specific threat models, mitigations, and
+non-bugs.</p>
+<p>Mitigating factors will generally reduce an issue&#39;s severity by one level:</p>
 <ul>
-<li>Not web accessible, reliant solely on direct UI interaction to trigger.</li>
 <li>Unusual or unlikely user interaction will normally reduce severity by one
 level. This means interaction which may sometimes occur, but would not be
 typical of an average user engaging with Chrome or a particular feature in
 Chrome, nor could a user be easily convinced to perform by a persuasive web
-page.</li>
+page (e.g., clicking &quot;Request Desktop Site&quot;, dragging and dropping a file to
+a victim origin, or surviving a session restore).</li>
+</ul>
+<p>Substantial mitigating factors will generally reduce an issue&#39;s severity by
+two levels:</p>
+<ul>
+<li>Not web accessible, reliant solely on direct UI interaction to trigger.</li>
 <li>Requiring profile destruction or browser shutdown will normally reduce
-severity by one level.</li>
-<li><a href="#TOC-MiraclePtr">MiraclePtr protection</a></li>
+severity by two levels.</li>
+<li>Renderer contexts (sandboxed frames, PDF processes, MHTML
+subframes, or error page processes), which already lack access to sensitive
+site data.</li>
 </ul>
 <p>Bugs that require implausible interaction, interactions a user would not
 realistically be convinced to perform, will generally be downgraded to a
@@ -35,18 +45,19 @@ etc.) on the underlying platform, with the user&#39;s full privileges.</p>
 <ul>
 <li>Memory corruption in the browser process
 (<a href="https://crbug.com/319125#c10">319125</a>) which is directly or indirectly
-reachable from web content.</li>
+reachable from web content without compromising the renderer.</li>
 <li>Memory corruption in an unsandboxed GPU process when it is reachable directly
 from web content without compromising the renderer
 (<a href="https://crbug.com/1420130">1420130</a>, <a href="https://crbug.com/1427865">1427865</a>).
-(<a href="process-sandboxes-by-platform">On some platforms we consider the GPU process &#39;sandboxed&#39;</a>.)</li>
-<li>Exploit chains made up of multiple bugs that can lead to code execution
-outside of the sandbox (<a href="https://crbug.com/416449">416449</a>).</li>
+(<a href="process-sandboxes-by-platform">On some platforms we consider the GPU process &#39;sandboxed&#39;</a>;
+web-reachable Android GPU bugs are always S0.)</li>
 <li>A bug that enables web content to read arbitrary local files
 (<a href="https://crbug.com/962500">962500</a>).</li>
+<li>Exploit chains made up of multiple bugs that can lead from web contents to
+code execution outside of the sandbox (<a href="https://crbug.com/416449">416449</a>).
+Note that the individual bugs that make up the chain can have lower severity
+ratings.</li>
 </ul>
-<p>Note that the individual bugs that make up the chain will have lower severity
-ratings.</p>
 <h2 id="TOC-High-severity">High severity (S1)</h2>
 <p>High severity (S1) vulnerabilities allow an attacker to execute code in the
 context of, or otherwise impersonate other origins or read cross-origin data.</p>
@@ -55,30 +66,36 @@ may be rated as high severity. For example, renderer sandbox escapes fall into
 this category as their impact is that of a critical severity bug, but they
 require the precondition of a compromised renderer. (Bugs which involve using
 <a href="https://github.com/chromium/chromium/blob/HEAD/mojo/public/js/README.md">MojoJS</a> to trigger an exploitable browser
-process crash usually fall into this category). Another example are bugs that
-result in memory corruption in the browser process, which would normally be
-critical severity, but require browser shutdown or profile destruction, which
-would lower these issues to high severity. A bug with the precondition of
-browser shutdown or profile destruction should be considered to have a maximum
-severity of high and could potentially be reduced by other mitigating factors.</p>
+process crash usually fall into this category). Only processes into which an
+attacker can legitimately load their own content (e.g. a web renderer or
+<code>chrome-untrusted://</code> renderer) may be assumed compromised as a precondition;
+do not assume compromise of spare renderers, error pages, <code>chrome://</code> WebUI,
+DevTools, special origins (e.g. Chrome Web Store), component extensions, or 3P
+default search engine processes.</p>
 <h3 id="memory-safety">Memory Safety</h3>
 <ul>
 <li>A bug that allows arbitrary code execution within the confines of the sandbox.<ul>
 <li>memory corruption in the renderer process (<a href="https://crbug.com/570427">570427</a>).</li>
 <li>memory corruption in v8.</li>
-<li>DCHECK correctness failures in v8.</li>
+<li>DCHECK correctness failures in v8 that reproduce with <code>--run-as-security-poc</code>.</li>
 <li>memory corruption in the gpu process where it is sandboxed (<a href="https://crbug.com/468936">468936</a>).</li>
 </ul>
 </li>
+<li>Memory corruption in the browser process, DevTools renderer, or V8
+Inspector/heap via Chrome DevTools Protocol (CDP) with minimal user
+interaction (e.g., opening DevTools).</li>
 <li>Memory corruption in the browser or another high privileged process (e.g. a
 GPU or network process on a <a href="process-sandboxes-by-platform">platform where they&#39;re not sandboxed</a>),
 that can only be triggered from a compromised renderer,
 leading to a sandbox escape (<a href="https://crbug.com/1393177">1393177</a>,
 <a href="https://crbug.com/1421268">1421268</a>).</li>
+<li>Compromising (from web content) a sandboxed service process shared across sites
+that handles cross-site or sensitive data (e.g., On-Device Model Service or Tracing
+Service).</li>
 <li>Controlled read of 16 or more bytes of data from the browser, gpu or network
 process by a compromised renderer.</li>
-<li>Memory corruption in the browser or another high privileged process (e.g.
-GPU or network process on a <a href="process-sandboxes-by-platform">platform where they&#39;re not sandboxed</a>)
+<li>Memory corruption from web contents in the browser or another high privileged
+process (e.g. GPU or network process on a <a href="process-sandboxes-by-platform">platform where they&#39;re not sandboxed</a>)
 that requires specific, but common, user interaction, such as granting a
 permission (<a href="https://crbug.com/455735">455735</a>).</li>
 <li>Kernel memory corruption that could be used as a sandbox escape from a
@@ -88,7 +105,8 @@ compromised renderer (<a href="https://crbug.com/377392">377392</a>).</li>
 <ul>
 <li>A bug that allows full circumvention of the same origin policy. Universal XSS
 bugs fall into this category, as they allow script execution in the context of
-an arbitrary origin (<a href="https://crbug.com/534923">534923</a>).<ul>
+an arbitrary origin (<a href="https://crbug.com/534923">534923</a>). (Site isolation bypasses
+protected by the renderer process lock are not included.)<ul>
 <li>A universal XSS bypass is either a universal CSP bypass, a universal Strict
 CSP bypass or a universal TrustedTypes bypass.</li>
 <li>A universal XSS bypass means that it allows arbitrary script execution: i.e.
@@ -98,14 +116,24 @@ any inline script.</li>
 the ability to parser-insert elements or iframes (threat model for CSP).</li>
 </ul>
 </li>
-<li>Site Isolation bypasses:<ul>
-<li>Cross-site execution contexts unexpectedly sharing a renderer process
-  (<a href="https://crbug.com/863069">863069</a>, <a href="https://crbug.com/886976">886976</a>).</li>
-<li>Cross-site data disclosure
-  (<a href="https://crbug.com/917668">917668</a>, <a href="https://crbug.com/927849">927849</a>).</li>
+<li>Site Isolation and privilege boundary bypasses:<ul>
+<li>Cross-site execution contexts unexpectedly sharing a renderer process or
+committing in an insufficiently isolated process
+(<a href="https://crbug.com/863069">863069</a>, <a href="https://crbug.com/886976">886976</a>).</li>
+<li>Cross-site, cross-<code>StoragePartition</code>, or cross-<code>Profile</code> data disclosure
+(<a href="https://crbug.com/917668">917668</a>, <a href="https://crbug.com/927849">927849</a>),
+including leaking cross-origin Blob UUIDs or partitioned <code>:visited</code> link
+salts.</li>
+<li>Injecting or intercepting input events across cross-origin or cross-process
+frames from a compromised renderer.</li>
+<li>A compromised web renderer gaining access to extension APIs, or a
+compromised <code>chrome-untrusted://</code> / <code>&lt;webview&gt;</code> guest renderer gaining
+unauthorized <code>chrome://</code> WebUI capabilities.</li>
+<li>Exposing Gaia OAuth2 tokens to unauthorized processes or web content.</li>
 </ul>
 </li>
-<li>Complete control over the apparent origin in the omnibox (<a href="https://crbug.com/76666">76666</a>).</li>
+<li>Complete control over the apparent origin in the omnibox where the misleading
+site can be interacted with (<a href="https://crbug.com/76666">76666</a>).</li>
 </ul>
 <h3 id="other">Other</h3>
 <ul>
@@ -120,11 +148,19 @@ in potential memory corruption exploits, or exposure of sensitive user
 information that an attacker can exfiltrate. Bugs that would normally be rated
 at a higher severity level with unusual mitigating factors may be rated as
 medium severity.</p>
+<p>A bug with the precondition of browser shutdown or profile destruction should
+be considered to have a maximum severity of Medium (S2) and could potentially be
+reduced by other mitigating factors.</p>
 <p>Certain vulnerabilities in <a href="#TOC-Sandboxed-shader-compilers">sandboxed GPU shader compilers</a>
 should be marked as medium severity.</p>
 <h3 id="memory-safety-1">Memory Safety</h3>
 <ul>
 <li>V8 correctness issues where different compiler tiers return different results.</li>
+<li>V8 Heap Sandbox bypasses demonstrating out-of-sandbox write access
+(reproducible with <code>--run-as-sandbox-security-poc</code>). Out-of-sandbox read-only
+access is not considered a security bug.</li>
+<li>Vulnerabilities confined to the sandboxed WebNN Compiler process on Windows
+(<code>kWebNNModelCompilation</code>).</li>
 <li>Memory corruption that requires a specific extension to be installed
 (<a href="https://crbug.com/313743">313743</a>).</li>
 <li>Memory corruption in the browser process, requiring a non-standard flag and
@@ -135,7 +171,14 @@ user interaction (<a href="https://crbug.com/1255332">1255332</a>).</li>
 <li>An HSTS bypass (<a href="https://crbug.com/461481">461481</a>).</li>
 <li>A bypass of the same origin policy for pages that meet several preconditions
 (<a href="https://crbug.com/419383">419383</a>).</li>
-<li>A bug that allows arbitrary pages to bypass security interstitials
+<li>Exploiting an IPC or browser feature to navigate to disallowed privileged URLs
+(e.g., <code>chrome://</code> or <code>file://</code>).</li>
+<li>Bypassing <code>SameSite</code> cookie protections enforced via Site Isolation.</li>
+<li>Web-exposed <code>:visited</code> link leaks across partitions (excluding self-links)
+without a compromised renderer.</li>
+<li>A bug that allows arbitrary pages to bypass security interstitials, excluding
+HTTPS-first mode interstitials, for which a bypass is considered a functional,
+non-security bug.
 (<a href="https://crbug.com/540949">540949</a>).</li>
 <li>A bug that allows an attacker to reliably read or infer complete browsing history
 (<a href="https://crbug.com/381808">381808</a>).</li>
@@ -173,6 +216,8 @@ is not reliably triggered and/or is difficult to trigger (<a href="https://crbug
 requires browser shutdown to trigger.</li>
 <li>Memory corruption in the browser process which requires an extension with the
 debugger permission.</li>
+<li>Vulnerabilities in the V8 Inspector / DevTools requiring complex manual steps
+in the DevTools UI or assuming an already-established CDP connection.</li>
 <li>An uncontrolled uninitialized memory read in the browser, network or gpu
 process where the values are passed to a compromised renderer via IPC
 (<a href="https://crbug.com/469151">469151</a>). Note that evidence of an
@@ -185,7 +230,10 @@ process is High Severity.</li>
 (<a href="https://crbug.com/550047">550047</a>).</li>
 <li>A bug that reduces the effectiveness of the sandbox
 (<a href="https://crbug.com/338538">338538</a>).</li>
-<li>Bypass requirement for a user gesture (<a href="https://crbug.com/256057">256057</a>).</li>
+<li>Bypass requirement for a user gesture without a compromised renderer
+(<a href="https://crbug.com/256057">256057</a>). (Missing browser-process user activation
+checks are not currently considered security bugs; see
+<a href="https://crbug.com/40091540">40091540</a>.)</li>
 <li>Partial CSP bypass. This is either:<ul>
 <li>The bypass of an extremely lax CSP (<a href="https://crbug.com/534570">534570</a>).</li>
 <li>or a CSP bypass that is very limited in scope (requires pre-conditions and
@@ -196,9 +244,14 @@ does not allow arbitrary script execution).</li>
 <li>An omnibox spoof where only certain URLs can be displayed, or with other
 mitigating factors (<a href="https://crbug.com/265221">265221</a>).</li>
 <li>A UI spoof on a surface other than the omnibox or the site information panel
-(<a href="https://issues.chromium.org/issues/421690383">421690383</a>)</li>
+(<a href="https://issues.chromium.org/issues/421690383">421690383</a>), including a
+compromised renderer supplying unvalidated strings via IPC to secondary native
+UI surfaces (e.g., file picker dialog titles).</li>
 <li>A bug that allows an attacker to reliably read or infer limited browsing
 history.</li>
+<li>Cross-origin side channels or token leaks without direct data reads (e.g.,
+layout or cache sniffing, or leaking a <code>RemoteFrameToken</code> / <code>LocalFrameToken</code>
+to an unauthorized process).</li>
 <li>A bug that allows local network access without the LNA permission.</li>
 <li>Spoofs that hide important warnings under other obvious UI elements.</li>
 <li>Split-view dialog confusion.</li>

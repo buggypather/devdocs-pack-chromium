@@ -224,7 +224,7 @@ backend.star.</p>
 def __platform_properties(ctx):
     # fyi: this image is created by
     # https://chromium.googlesource.com/infra/infra/+/refs/heads/main/rbe/images/siso-chromium/linux/Dockerfile
-    container_image = &quot;docker://gcr.io/chops-public-images-prod/rbe/siso-chromium/linux@sha256:2ab815965d0886100cec5495c53757698d7c73fa21b344b42ff182234391e47a&quot;
+    container_image = &quot;docker://gcr.io/chops-public-images-prod/rbe/siso-chromium/linux@sha256:bd0231e5a90df1485cc44f624494fd3df3c7bae5dcbef51b7929429f1170a345&quot;
     return {
         &quot;default&quot;: {
             # set platform properties for your worker.
@@ -446,8 +446,8 @@ more information.</p>
 nss alsa-lib glib2 gtk3 nspr freetype2 cairo dbus xorg-server-xvfb \
 xorg-xdpyinfo</pre>
 <h3 id="crostini-debian-based">Crostini (Debian based)</h3>
-<p>First install the <code>file</code> and <code>lsb-release</code> commands for the script to run properly:</p>
-<pre data-language="shell">$ sudo apt-get install file lsb-release</pre>
+<p>First install the <code>file</code> command for the script to run properly:</p>
+<pre data-language="shell">$ sudo apt-get install file</pre>
 <p>Then invoke install-build-deps.sh with the <code>--no-arm</code> argument,
 because the ARM toolchain doesn&#39;t exist for this configuration:</p>
 <pre data-language="shell">$ sudo install-build-deps.sh --no-arm</pre>
@@ -561,7 +561,6 @@ reason, you will need to make sure that the following tools are available:</p>
 <ul>
 <li><code>curl</code></li>
 <li><code>git</code></li>
-<li><code>lsb_release</code></li>
 <li><code>python3</code></li>
 <li><code>sudo</code></li>
 <li><code>file</code></li>
@@ -581,7 +580,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 # Install Mantatory tools (curl git python3) and optional tools (vim sudo)
 RUN apt-get update &amp;&amp; \
-    apt-get install -y curl git lsb-release python3 git file vim sudo &amp;&amp; \
+    apt-get install -y curl git python3 git file vim sudo &amp;&amp; \
     rm -rf /var/lib/apt/lists/*
 
 # Export depot_tools path
