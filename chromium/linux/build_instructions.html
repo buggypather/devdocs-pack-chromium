@@ -224,7 +224,7 @@ backend.star.</p>
 def __platform_properties(ctx):
     # fyi: this image is created by
     # https://chromium.googlesource.com/infra/infra/+/refs/heads/main/rbe/images/siso-chromium/linux/Dockerfile
-    container_image = &quot;docker://gcr.io/chops-public-images-prod/rbe/siso-chromium/linux@sha256:bd0231e5a90df1485cc44f624494fd3df3c7bae5dcbef51b7929429f1170a345&quot;
+    container_image = &quot;docker://gcr.io/chops-public-images-prod/rbe/siso-chromium/linux@sha256:62ad06f095562b2123928d956b68f778d3279b62f6698806afec2e40eaf67dd7&quot;
     return {
         &quot;default&quot;: {
             # set platform properties for your worker.
@@ -424,6 +424,12 @@ other settings):</p>
   command to set it in the current session from the shell, or add the
   <code>vm.max_map_count=262144</code> to /etc/sysctl.conf to save it permanently.</li>
 </ul>
+<h3 id="no-usable-sandbox">&quot;No usable sandbox&quot;</h3>
+<p>Recent versions of Ubuntu have enabled a security feature that interferes with
+Chromium&#39;s sandbox in developer builds:</p>
+<pre>[...:FATAL:content/browser/zygote_host/zygote_host_impl_linux.cc:145] No usable sandbox! ...</pre>
+<p>For more information and workarounds, refer to
+<a href="../security/apparmor-userns-restrictions">AppArmor User Namespace Restrictions</a>.</p>
 <h3 id="more-links">More links</h3>
 <ul>
 <li>Information about <a href="../clang">building with Clang</a>.</li>

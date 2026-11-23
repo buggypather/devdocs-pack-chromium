@@ -102,7 +102,7 @@ apply to workers because it’s a document-level concept (see
 <a href="https://github.com/w3c/webappsec-permissions-policy/issues/207">github issue</a>),
 so it can’t be taken into account here. See step 14.3.4 in section 10.2.4 of
 the <a href="https://html.spec.whatwg.org/multipage/workers.html#worker-processing-model">spec</a>.</li>
-<li>Shared Workers and Shared Storage Worklets do not currently support COI.</li>
+<li>Shared Workers do not currently support COI.</li>
 <li>Dedicated Workers and Worklets have the COI capability if their
 hosting document does.</li>
 </ul>
@@ -155,7 +155,7 @@ have at most the kIsolated WEIL.</p>
 <p>This means that WEIL and WEII will differ in workers or iframes if their
 process is locked to a different origin than the WEII, and will differ in
 frames if the “cross-origin-isolated” feature was not delegated to the frame.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/d3860aaaadb8b68f6c3bff85399d72b58d148c42/docs/security/cross_origin_isolation_levels_diagram.png" alt="Diagram of WEII vs WEIL"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/cdcb360a84d925cbfc198b83eac479b54923bf62/docs/security/cross_origin_isolation_levels_diagram.png" alt="Diagram of WEII vs WEIL"></p>
 <!-- Source: https://docs.google.com/drawings/d/1tCeworrk7qYkbyAbjeWVgmBrqe5XOenxJbLlNmm4lN8/edit --><h2 id="guarding-apis-on-isolation-level">Guarding APIs on Isolation Level</h2>
 <p>API access should be guarded on RenderFrameHost::GetWebExposedIsolationLevel(),
 which takes permissions policy into account, when a RenderFrameHost is

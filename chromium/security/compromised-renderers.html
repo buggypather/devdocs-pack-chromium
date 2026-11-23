@@ -213,15 +213,23 @@ communication.</li>
 can legitimately claim to act on behalf content scripts of a given extension.</li>
 </ul>
 <h2 id="javascript-code-cache">JavaScript code cache</h2>
-<p>Compromised renderers shouldn&#39;t be able to poison the JavaScript code cache
-used by scripts executed in cross-site execution contexts.</p>
+<p>Compromised renderers shouldn&#39;t be able to poison or read the JavaScript code
+cache used by scripts executed in isolated cross-site execution contexts (i.e.
+locked renderer processes).</p>
 <p>Protection techniques:</p>
 <ul>
-<li>Using trustworthy, browser-side origin lock while writing to and fetching from
-the code cache by using <code>ChildProcessSecurityPolicyImpl::GetOriginLock</code> in
-<code>GetSecondaryKeyForCodeCache</code> in
+<li>Using trustworthy, browser-side process locks while writing to and fetching
+from the code cache via <code>ChildProcessSecurityPolicyImpl::GetProcessLock</code> in
+<code>GetOriginLock</code> in
 <code>//content/browser/renderer_host/code_cache_host_impl.cc</code></li>
 </ul>
+<p>Note that under partial Site Isolation (such as on Android), renderer processes
+that are not locked to a site share a single code cache namespace, so
+non-isolated sites are not protected from other unlocked processes. Likewise,
+entries cached while a site ran in an unlocked process may remain reachable from
+unlocked processes after the site becomes dynamically isolated. See
+<a href="https://chromium.googlesource.com/chromium/src/+/main/content/SECURITY.md#android-partial-site-isolation">Partial Site Isolation on Android</a>
+for details.</p>
 <h2 id="cross-origin-resource-policy-response-header">Cross-Origin-Resource-Policy response header</h2>
 <p>A compromised renderer shouldn’t be able to bypass
 <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Cross-Origin_Resource_Policy_%28CORP%29">Cross-Origin-Resource-Policy (CORP)</a>,
@@ -309,12 +317,15 @@ of <code>network::ResourceRequest::request_initiator</code>.</li>
 </ul>
 <h2 id="android-specific-protection-gaps">Android-specific protection gaps</h2>
 <p>Due to resource constraints, on Android platforms only some sites get a
-dedicated renderer process, isolated from other sites.
-(Current heuristic is to isolate the sites where the user has entered a password
-in the past.)
-This means that some sites are hosted in a renderer process that is
-<em>not</em> locked to any particular site.  If an attacker compromises
-an unlocked renderer process, they may try to abuse protection gaps listed
+dedicated renderer process, isolated from other sites (for example, sites where
+the user has entered a password or logged in via OAuth; see
+<a href="https://chromium.googlesource.com/chromium/src/+/main/docs/process_model_and_site_isolation.md#partial-site-isolation">Partial Site Isolation</a>).
+This means that other sites are hosted in renderer processes that are
+<em>not</em> locked to any particular site.  Unlocked processes are not isolated from
+each other, and dynamic isolation only applies to future BrowsingInstances; see
+<a href="https://chromium.googlesource.com/chromium/src/+/main/content/SECURITY.md#android-partial-site-isolation">Partial Site Isolation on Android</a>
+for the threat model and expectations.  If an attacker compromises
+an unlocked renderer process, they may also try to abuse protection gaps listed
 below.</p>
 <p><strong>Known gaps in protection</strong>:</p>
 <ul>

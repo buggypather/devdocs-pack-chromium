@@ -1,0 +1,133 @@
+<h1>Using cxx in Chromium</h1>
+<p>The <a href="https://cxx.rs/"><code>cxx</code> crate</a> is the current recommendation for C++/Rust
+interop in Chromium.  This document provides advice for working with <code>cxx</code> in
+Chromium.</p>
+<p>For introductory guidance, see
+<a href="https://google.github.io/comprehensive-rust/chromium/interoperability-with-cpp.html">the <code>cxx</code> chapter</a>
+in the Chromium section of the Comprehensive Rust course. See
+<a href="ffi"><code>ffi.md</code></a> for an overview of FFI tools and general FFI guidance.</p>
+<p><code>cxx</code> has some rough edges. Our plan for addressing them is to recommend
+<a href="crubit">Crubit</a> in the future, once its experimental support
+graduates out of the teamfood stage (follow <a href="https://crbug.com/351793625">https://crbug.com/351793625</a> to
+keep track of Crubit work).</p>
+<h2 id="safety-considerations">Safety considerations</h2>
+<p>Make sure you&#39;re familiar with our
+<a href="ffi#safety-considerations">general FFI safety considerations</a> and
+<a href="unsafe#how-to-use-unsafe">safety guidelines</a>. In addition, keep the
+following <code>cxx</code>-specific details in mind:</p>
+<ul>
+<li><strong>Opaque types</strong>: When sharing a type from C++ to Rust using a <code>cxx::bridge</code>,
+it is treated as opaque, zero-sized placeholder type from the perspective of
+the Rust compiler. This means that it must always be behind an indirection (a
+pointer, reference, box, etc.), and the Rust compiler makes no assumptions
+about what it points to.<ul>
+<li>In particular, is it not fundamentally unsound for C++ to mutate an opaque
+value while Rust has a reference to it, although you must still be cautious
+of e.g. race conditions.</li>
+</ul>
+</li>
+<li><strong><a href="https://cxx.rs/shared.html">Shared types</a></strong>: Rust has visibility into these
+types, so you must ensure C++ obeys all aliasing rules, e.g. not mutating the
+value while Rust has a reference to it.</li>
+</ul>
+<h2 id="best-practices">Best practices</h2>
+<ul>
+<li>Maintain binding declarations in a <strong>single</strong> <code>#[cxx::bridge]</code> declaration.
+<code>cxx</code> supports reusing types across multiple <code>bridge</code>s, but there are some
+rough edges.</li>
+<li>Generate C++ side of bindings into a project-specific or crate-specific
+<code>namespace</code>.  For example: <code>#[cxx::bridge(namespace = &quot;some_cpp_namespace&quot;)]</code>.</li>
+<li>Prefer to call existing C++ functions when possible. When you cannot (e.g.
+because it involves a type that <code>cxx</code> can&#39;t translate), create wrapper
+functions in a C++ shim file.<ul>
+<li>By convention, these files end in <code>_shim.h</code> (or <code>.cc</code>).</li>
+</ul>
+</li>
+<li><a href="#safety-considerations">Think carefully</a> about if and how data can be
+shared by C++ and Rust at the same time, as this is a major source of
+potential unsafety.</li>
+<li>List the targets of all C++ headers that a <code>#[cxx::bridge]</code> <code>#include</code>s in
+the <code>deps</code> of the <code>rust_static_library</code>.  <code>cxx</code> doesn&#39;t parse these headers,
+so neither <code>cxx</code> nor a plain <code>gn check</code> reports missing dependencies, and
+missing dependencies can cause flaky builds (e.g. when a generated header
+isn&#39;t generated yet).  To find them, build the target, and then run
+<code>gn check &lt;out_dir&gt; --check-generated //path/to:&lt;target&gt;_cxx_generated</code>
+(<code>gn check</code> skips generated files that don&#39;t exist yet, and it checks the
+generated C++ code only as part of the <code>..._cxx_generated</code> target).</li>
+</ul>
+<h2 id="suggestions">Suggestions</h2>
+<p>These are not necessarily best practices, but take them into consideration when
+designing your bridges.</p>
+<ul>
+<li>If you&#39;re not using a wrapper type, leverage <code>cxx</code>&#39;s [attributes] to generate
+more idiomatic code:<ul>
+<li>The <code>Self</code> attribute can attach static functions to existing types.</li>
+<li>The <code>rust_name</code> attribute is useful for translating between naming
+conventions.</li>
+</ul>
+</li>
+<li>If you&#39;re exposing a function without safety requirements (e.g. because it
+doesn&#39;t manipulate memory), you mark it as safe by annotating the entire
+<code>extern &quot;C++&quot;</code> block as <code>unsafe</code>.<ul>
+<li>A good rule of thumb is to do this after you try to write a safety comment
+and can&#39;t come up with any way for things to go wrong.</li>
+</ul>
+</li>
+</ul>
+<h2 id="general-tips-and-tricks">General Tips and Tricks</h2>
+<p>In general, you should follow
+<a href="https://doc.rust-lang.org/style-guide/">idomatic Rust style</a>, but some idioms
+are especially useful in an FFI context:</p>
+<ul>
+<li><p>Use <a href="https://doc.rust-lang.org/std/convert/trait.From.html"><code>From</code></a> (or
+<a href="https://doc.rust-lang.org/std/convert/trait.TryFrom.html"><code>TryFrom</code></a>) to
+convert between types; it&#39;s especially well-suited to converting between
+types that are logically equivalent, such as FFI types like
+<a href="https://source.chromium.org/chromium/chromium/src/+/main:third_party/skia/experimental/rust_png/ffi/FFI.rs;l=20-27;drc=70253db1ecfe261003756f0d81ae30929cc77ee4"><code>ffi::ColorType</code></a>
+and third-party crate types like
+<a href="https://docs.rs/png/0.17.6/png/enum.ColorType.html"><code>png::ColorType</code></a>.</p>
+<ul>
+<li><p>See an <a href="https://source.chromium.org/chromium/chromium/src/+/main:third_party/skia/experimental/rust_png/ffi/FFI.rs;l=221-231;drc=70253db1ecfe261003756f0d81ae30929cc77ee4">example trait implementation</a>
+and an example of <a href="https://source.chromium.org/chromium/chromium/src/+/main:third_party/skia/experimental/rust_png/ffi/FFI.rs;l=651;drc=70253db1ecfe261003756f0d81ae30929cc77ee4">using the conversion</a>
+as <code>foo.into()</code>.</p>
+</li>
+<li><p>Note that when implementing the conversion for types defined in other crates,
+you may need to work around the
+<a href="https://doc.rust-lang.org/reference/items/implementations.html#r-items.impl.trait.orphan-rule">orphan rule</a>
+by implementing
+<a href="https://doc.rust-lang.org/std/convert/trait.Into.html"><code>Into</code></a>
+(or
+<a href="https://doc.rust-lang.org/std/convert/trait.TryInto.html"><code>TryInto</code></a>)
+trait instead.</p>
+</li>
+</ul>
+</li>
+<li><p>Use the <a href="https://doc.rust-lang.org/reference/expressions/operator-expr.html#r-expr.try">? operator</a>
+alongside the <a href="https://doc.rust-lang.org/std/option/">Option</a> or
+<a href="https://doc.rust-lang.org/std/result/">Result</a> types to check for errors.</p>
+<ul>
+<li><p>When used in the FFI layer, this may require splitting some functions
+into (a) one that returns <code>Result&lt;T, E&gt;</code> and uses <code>?</code> sugar,
+and (b) one that translates <code>Result&lt;T, E&gt;</code> into FFI-friendly
+status.</p>
+</li>
+<li><p>There are some examples
+<a href="https://source.chromium.org/chromium/chromium/src/+/main:components/user_data_importer/utility/zip_ffi_glue.rs;l=297;drc=33f81e080c4c06d18880ec04832511bda3929972">here</a>
+and
+<a href="https://source.chromium.org/chromium/chromium/src/+/main:components/user_data_importer/utility/zip_ffi_glue.rs;l=421-427;drc=33f81e080c4c06d18880ec04832511bda3929972">here</a>.
+<a href="https://chromium-review.googlesource.com/c/chromium/src/+/6733098/18/components/user_data_importer/utility/zip_ffi_glue.rs#484">This example</a>
+avoids having to come up with a separate name by using an anonymous function.</p>
+</li>
+</ul>
+</li>
+<li><p>Use the <a href="https://doc.rust-lang.org/rust-by-example/flow_control/let_else.html"><code>let Ok(foo) = ... else { ... }</code></a> syntax to handle errors when you
+don&#39;t always want to return if you see a <code>None</code>. See
+<a href="https://source.chromium.org/chromium/chromium/src/+/main:components/user_data_importer/utility/zip_ffi_glue.rs;l=328-333;drc=33f81e080c4c06d18880ec04832511bda3929972">an example here</a>.</p>
+</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/rust/cxx.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/rust/cxx.md</a>
+  </p>
+</div>

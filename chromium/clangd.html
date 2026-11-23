@@ -7,10 +7,10 @@ your editor.</p>
 <ul>
 <li><a href="#getting-clangd">Get clangd</a></li>
 <li>Make sure generated ninja files are up-to-date</li>
-<li>Optional: build chrome normally to get generated headers</li>
-<li>Generate compilation database (note: it&#39;s not regenerated automatically):</li>
+<li>Generate compilation database and build generated headers (note: the
+compilation database is not regenerated automatically):</li>
 </ul>
-<pre>tools/clang/scripts/generate_compdb.py -p out/Default &gt; compile_commands.json</pre>
+<pre>tools/clang/scripts/generate_compdb.py -p out/Default --build-headers &gt; compile_commands.json</pre>
 <p>*** note
 Note: If you&#39;re using a different build directory, you&#39;ll need to replace <code>out/Default</code>
 in this and other commands with your build directory.</p>
@@ -54,22 +54,28 @@ configuration.</p>
 <pre>gn gen out/Default</pre>
 <ol start="2">
 <li>Generate the compilation database, clangd needs it to know how to build a
-source file.</li>
+source file. The <code>--build-headers</code> flag will also build any
+generated header files (e.g. from Mojo or JNI) without having
+to build all of <code>chrome</code>.</li>
 </ol>
-<pre>tools/clang/scripts/generate_compdb.py -p out/Default &gt; compile_commands.json</pre>
+<pre>tools/clang/scripts/generate_compdb.py -p out/Default --build-headers &gt; compile_commands.json</pre>
 <p>Note: the compilation database is not regenerated automatically. You need to
 regenerate it manually whenever build rules change, e.g., when you have new files
 checked in or when you sync to head.</p>
 <p>If using Windows PowerShell, use the following command instead to set the
 output&#39;s encoding to UTF-8 (otherwise Clangd will hit &quot;YAML:1:4: error: Got
 empty plain scalar&quot; while parsing it).</p>
-<pre>tools/clang/scripts/generate_compdb.py -p out/Default | out-file -encoding utf8 compile_commands.json</pre>
+<pre>tools/clang/scripts/generate_compdb.py -p out/Default --build-headers | out-file -encoding utf8 compile_commands.json</pre>
 <ol start="3">
-<li>Optional: build chrome normally. This ensures generated headers exist and are
-up-to-date. clangd will still work without this step, but it may give errors or
-inaccurate results for files which depend on generated headers.</li>
+<li>Optional: You can also pass specific targets to <code>--build-headers</code>, which will
+only build the headers required (transitively) by that target:</li>
 </ol>
+<pre>tools/clang/scripts/generate_compdb.py -p out/Default --build-headers chrome &gt; compile_commands.json</pre>
+<p>If you are already building <code>chrome</code> as a separate step, you can omit
+<code>--build-headers</code>:</p>
 <pre>ninja -C out/Default chrome</pre>
+<p>clangd will still work without building generated headers, but it may give
+errors or inaccurate results for files which depend on them.</p>
 <ol start="4">
 <li><p>Use clangd in your favourite editor, see detailed <a href="https://clangd.llvm.org/installation.html#editor-plugins">instructions</a>.</p>
 <ul>

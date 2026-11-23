@@ -275,9 +275,10 @@ for more on debugging, including how to debug Java code.</p>
 <li>Allows you to iterate without needing to satisfy static analysis checks.</li>
 </ul>
 </li>
-<li><code>android_static_analysis = &quot;build_server&quot;</code> <em>(default=<code>&quot;on&quot;</code>)</em><ul>
-<li>Offloads static analysis steps to the build server. Explained below.</li>
-<li>Set this to <code>&quot;off&quot;</code> if you want to turn off static analysis altogether.</li>
+<li><code>android_static_analysis = &quot;off&quot;</code> <em>(default=<code>&quot;no-lint&quot;</code>)</em><ul>
+<li>Turns off static analysis altogether.</li>
+<li>The default, <code>&quot;no-lint&quot;</code>, runs static analysis as build steps but skips
+Android Lint. Set <code>&quot;on&quot;</code> to also run Android Lint.</li>
 </ul>
 </li>
 <li><code>enable_chrome_android_internal = false</code> <em>(Googlers only)</em><ul>
@@ -286,19 +287,6 @@ for more on debugging, including how to debug Java code.</p>
 </ul>
 </li>
 </ul>
-<h3 id="asynchronous-static-analysis">Asynchronous Static Analysis</h3>
-<p>Normally analysis build steps like Lint and Error Prone will run as normal build
-steps. The build will then wait for all analysis steps to complete successfully.
-By offloading analysis build steps to a separate build server to be run lazily at
-a low priority, the actual build can complete much faster.</p>
-<p><strong>Note</strong>: Since the build completes before the analysis checks finish, the build
-will not fail if an analysis check fails.</p>
-<p>To enable this mode, add the gn args:</p>
-<pre data-language="gn">android_static_analysis = &quot;build_server&quot;</pre>
-<p>Command output will show up on the terminal that ran the build, as well as in
-<code>out/Debug/buildserver.log.0</code>.</p>
-<p>See the status of the server at any time via:</p>
-<pre>build/android/fast_local_dev_server.py --print-status-all</pre>
 <h3 id="use-remote-execution">Use Remote Execution</h3>
 <p>*** note
 <strong>Warning:</strong> If you are a Google employee, do not follow the instructions

@@ -34,7 +34,8 @@ restricted is documented in
 <a href="compromised-renderers"><code>compromised-renderers.md</code></a>.  These restrictions are
 designed to hold even if an attacker can run arbitrary native code in a renderer
 process (after exploiting a separate bug).  For more information about Site
-Isolation please read <code>//content/SECURITY.md</code>.</p>
+Isolation please read <code>//content/SECURITY.md</code>.  For Opaque Response Blocking
+(ORB) bypasses, please read <code>//services/network/public/cpp/orb/SECURITY.md</code>.</p>
 <p>Only assume an attacker can compromise a process that loads their content (such
 as a web renderer or <code>chrome-untrusted://</code> renderer). Do not assume compromise
 of spare renderers, error pages, <code>chrome://</code> WebUI, DevTools, special origins
@@ -258,7 +259,10 @@ page lifecycle states (BFCache, Prerender), or Safe Browsing.</li>
 <li>Bugs that require an attacker to have created or dropped files onto the system
 in advance</li>
 <li>Bugs that require physical access of any kind</li>
-<li>Architectural weaknesses or missing layers of hardening / mitigation</li>
+<li>Reports that only point out an architectural weakness or a missing layer of
+hardening / mitigation, without showing a concrete bug. If a report shows a
+real bug that web content can trigger (for example, memory corruption), it is
+not a non-bug just because the suggested fix is extra hardening.</li>
 <li>Attacks on Linux that require control of a process with an X11 connection,
 such as a compromised GPU process, and act through the X server (e.g. via
 XSETTINGS). See the <a href="x11-threat-model">X11 threat model</a>.</li>
@@ -284,7 +288,9 @@ specifically to move CoreML model compilation into a minimal attack surface
 and remove this broad temporary directory access from the GPU process.</li>
 </ul>
 <p>These are not security bugs, regardless of how easy they are to trigger. Under
-no circumstances is something matching an entry in this list a security bug.</p>
+no circumstances is something matching an entry in this list a security bug. A
+report matches an entry only when the entry describes the bug itself, not just
+the suggested fix or one detail of the report.</p>
 <h2 id="reporting-bugs">Reporting Bugs</h2>
 <p>When reporting a bug:</p>
 <ul>
@@ -294,6 +300,8 @@ reproduction system how to reproduce your bug: environment, build, flags, and
 which attached files to use. Follow the format in
 <a href="https://github.com/chromium/chromium/blob/HEAD/agents/skills/vuln-report-check/references/repro_config.md"><code>repro_config.md</code></a>
 exactly.</li>
+<li>The issue must not be fixed on HEAD. Providing bisect information on when a bug
+was introduced, or other affected Chrome versions, is useful.</li>
 <li>Do not log <em>anything</em> as part of your proof of concept. If your bug is
 legitimate, it must have external, observable consequences as described above.
 Log messages can be misleading, and we will ignore them when assessing your
@@ -317,27 +325,28 @@ supplied</li>
 &quot;poc.js&quot;</p>
 </li>
 <li><p>For bugs that reproduce via loading in Chromium, a single HTML source file
-called &quot;poc.html&quot;</p>
+called &quot;poc.html&quot; (or &quot;index.html&quot;)</p>
 </li>
 <li><p>For bugs that reproduce via loading in Chromium, but which cannot be
 served as a single static HTML file (for example, when custom HTTP headers
-or dynamic responses are required), provide both &quot;poc.html&quot; and a Python
-HTTP server called &quot;server.py&quot;.
-The reproduction environment places <code>poc.html</code> and <code>server.py</code> in a
+or dynamic responses are required), provide both &quot;poc.html&quot; (or
+&quot;index.html&quot;) and a Python HTTP server called &quot;server.py&quot;.
+The reproduction environment places the page and <code>server.py</code> in a
 directory containing a <code>gen</code> symlink to the build&#39;s generated files, then
 runs:</p>
 <ol>
 <li><code>python3 server.py</code></li>
-<li><code>chrome http://localhost:8000/poc.html</code>
+<li><code>chrome http://localhost:8000/poc.html</code> (or <code>/index.html</code>)
 Therefore, <code>server.py</code> must:</li>
 </ol>
 <ul>
 <li>Take no command-line arguments.</li>
-<li>Listen on port 8000 and serve <code>poc.html</code> at
-<code>http://localhost:8000/poc.html</code>.</li>
-<li>Only read <code>poc.html</code> and the Mojo bindings in <code>gen</code> from disk, serving
+<li>Listen on port 8000 and serve the page at
+<code>http://localhost:8000/poc.html</code> or <code>http://localhost:8000/index.html</code>.
+No other page name is opened, including <code>/</code>.</li>
+<li>Only read the page and the Mojo bindings in <code>gen</code> from disk, serving
 the bindings unmodified under the <code>/gen/</code> URL path. All client-side HTML
-and JavaScript payloads should live in <code>poc.html</code> (or be generated
+and JavaScript payloads should live in the page (or be generated
 dynamically by <code>server.py</code>).</li>
 <li>Never copy, vendor, or edit Mojo bindings. They load their dependencies
 by relative path and break when moved.</li>

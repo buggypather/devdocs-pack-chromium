@@ -32,14 +32,10 @@ fizzBuzz();</pre>
 <p>If you&#39;d like to more easily debug minified code, click the &quot;{}&quot; prettify button
 in Chrome&#39;s developer tools, which will beautify the code and allow setting
 breakpoints on the un-minified version.</p>
-<h3 id="gzip-compression-of-web-resources">Gzip compression of web resources</h3>
-<p>As of <a href="https://chromium.googlesource.com/chromium/src/+/6b83ee683f6c545be29ee807c6d0b6ac1508a549">r761031</a>
-all HTML, JS, CSS and SVG resources are compressed by default with gzip
-Previously this was only happening if the <code>compress=&quot;gzip&quot;</code> attribute was
-specified as follows in the corresponding .grd file:</p>
-<pre data-language="xml">&lt;include name=&quot;IDR_MY_PAGE&quot; file=&quot;my/page.html&quot; type=&quot;BINDATA&quot; compress=&quot;gzip&quot; /&gt;</pre>
-<p>This is no longer necessary, and should be omitted. Only specify the <code>compress</code>
-attribute if the value is <code>false</code> or <code>brotli</code>.</p>
+<h3 id="compression-of-web-resources">Compression of web resources</h3>
+<p>All HTML, JS, CSS, SVG, and JSON resources are compressed by default with zstd.
+Only specify the <code>compress</code> attribute to override the default (for example
+<code>false</code>, <code>brotli</code>, or a custom zstd level such as <code>zstd19</code>).</p>
 <p>Compressed resources are uncompressed at a fairly low layer within
 ResourceBundle, and WebUI authors typically do not need to do anything special
 to serve those files to the UI.</p>

@@ -53,20 +53,18 @@ the normal <code>SUBMIT TO CQ</code> button to land once all failures look unrel
 whether passing builds from an earlier run on the same patchset (or an
 equivalent patchset across trivial rebases or commit message edits) are still
 fresh enough to reuse instead of rebuilding from scratch.</p>
-<p>Whether a passing build can be reused depends on the reuse window configured
-for the target branch and builder:</p>
+<p>Whether a passing build can be reused depends on the target branch and builder:</p>
 <ul>
-<li><strong>Commit-distance reuse window</strong>: Builders configured with a commit-distance
-window (e.g. <code>800</code> commits on <code>main</code>) evaluate freshness based on how many
-commits have landed since the build ran rather than wall-clock time. A
-passing build remains reusable as long as the target branch has not advanced
-beyond that threshold, even if more than 24 hours have elapsed (such as over
-a quiet weekend or holiday). Conversely, during high-volume weekday commit
-surges, builds expire once the branch advances past the commit threshold.</li>
-<li><strong>Time-based reuse window (24-hour default)</strong>: If a builder or target branch
-(such as a milestone release branch) does not use a commit-distance window,
-passing builds can be reused for up to <strong>24 hours</strong> from when they were
-created.</li>
+<li><strong>Commit-distance reuse window (<code>main</code>)</strong>: Reusable CQ builders targeting
+<code>main</code> use a <strong>1300-commit</strong> reuse window rather than wall-clock time. A
+passing build remains reusable as long as <code>main</code> has not advanced by more than
+1300 commits since the build ran, even if more than 24 hours have elapsed
+(such as over a quiet weekend or holiday). Conversely, during high-volume
+weekday commit surges, builds expire once <code>main</code> advances past 1300 commits.</li>
+<li><strong>Time-based reuse window (24-hour fallback)</strong>: Milestone release branches,
+builders explicitly opted out of commit-distance reuse, and builders that do
+not emit gitiles commit metadata reuse passing builds for up to <strong>24 hours</strong>
+from when they were created.</li>
 </ul>
 <h2 id="options">Options</h2>
 <p>The Chromium CQ supports a variety of options that can change what it checks.</p>

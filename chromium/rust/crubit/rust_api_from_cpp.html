@@ -364,46 +364,61 @@ section above).</p>
 <h3 id="dependency-cycles-and-missing-dependencies">Dependency cycles and missing dependencies</h3>
 <p><code>rust_api_from_cpp</code> parses <code>public_headers</code> (and all headers that they
 <code>#include</code>, directly or transitively) when it generates the bindings.  Therefore
-GN dependencies need to be declared correctly and completely: all these headers
-need to be (transitively) provided by <code>bindings_target</code>.</p>
-<p>This is stricter than what Chromium needed in the past:</p>
-<ul>
-<li>Many Chromium targets are big and monolithic (e.g. <code>//chrome/browser</code> or
-<code>//content/browser</code>).</li>
-<li>GN does not enforce correct dependencies as strictly as some other build
-systems:<ul>
-<li><code>gn check</code> ignores generated files by default (see <code>--check-generated</code> in
-the <a href="https://gn.googlesource.com/gn/+/main/docs/reference.md#cmd_check">GN reference for <code>gn check</code></a>).
-<a href="https://crbug.com/558554239">https://crbug.com/558554239</a> tracks fixing the violations in generated
-files (see <code>no_check_generated_targets</code> in <a href="https://github.com/chromium/chromium/blob/HEAD/.gn"><code>//.gn</code></a>).</li>
-<li>By default <code>gn check</code> allows public headers to <code>#include</code> headers from
-private <code>deps</code>.  Targets can opt into stricter checks with
+all these headers need to be (transitively) provided by <code>bindings_target</code>.
+<code>gn check</code> can help to find missing dependencies.
 <code>check_includes_strict = true</code> (see
-<a href="build_performance"><code>build_performance.md</code></a>).</li>
+<a href="build_performance"><code>build_performance.md</code></a>) also makes <code>gn check</code> report
+public headers that <code>#include</code> headers from private <code>deps</code>.</p>
+<p>Correct dependencies can expose a dependency cycle when Rust code is added in
+the middle of a C++ target, and this Rust code calls back into the same C++
+target.  For example, <code>//base</code> has such Rust code (it uses <code>cxx</code> rather than
+Crubit, but the dependencies are the same):</p>
+<ul>
+<li><code>logging::InitLogging</code> (in <code>base/logging.cc</code>, in <code>//base</code>) calls the Rust
+function <code>init_rust_logging</code> (in <code>base/logging/rust_logger/lib.rs</code>, in
+<code>//base/logging/rust_logger</code>).  Therefore <code>//base</code> depends on
+<code>//base/logging/rust_logger</code>.</li>
+<li>Rust code that logs (e.g. <code>log::info!(...)</code>) ends up in <code>print_rust_log.rs</code>,
+which calls the C++ function <code>logging::internal::print_rust_log</code> (in
+<code>base/logging/rust_logger/print_rust_log_ffi.cc</code>, in <code>//base</code>).  This
+function uses <code>logging::LogMessage</code> from <code>base/logging.h</code>.  Therefore
+<code>//base/logging/rust_logger</code> needs headers from <code>//base</code>, but it can&#39;t
+depend on <code>//base</code>.</li>
+</ul>
+<p><code>cxx</code> doesn&#39;t parse C++ headers when it generates bindings, so missing
+dependencies of <code>cxx</code> bindings can go unnoticed (see
+<code>no_check_generated_targets</code> in <a href="https://chromium.googlesource.com/chromium/src/+/main/.gn"><code>//.gn</code></a>).  Crubit parses the headers,
+so these dependencies have to be declared.  Therefore a migration from <code>cxx</code> to
+Crubit may expose pre-existing dependency problems like the one above.</p>
+<p>There is no cycle when Rust only calls C++ APIs from lower layers (e.g. when
+Rust code in <code>//content/browser</code> calls APIs from <code>//base</code>).</p>
+<p>There are three ways to fix a dependency cycle:</p>
+<ul>
+<li>Restructure the code, so that Rust doesn&#39;t call back into the big target.
+For example, C++ can pass in the data that Rust needs, or pass a callback.</li>
+<li>Move the C++ APIs that Rust calls out of the big target, into a separate,
+smaller target.  Then both the Rust code and the big target can depend on the
+smaller target (see also the &quot;Modularity&quot; section in
+<a href="../../chrome_browser_design_principles#modularity"><code>chrome_browser_design_principles.md</code></a>).
+Smaller targets are good for Chromium even without Rust.  They make API
+boundaries clearer, and they can make builds faster and more reliable.</li>
+<li>As a fallback, move the headers of the big target into a separate,
+headers-only <code>source_set(&quot;..._headers&quot;)</code>, and let the Rust code (and its
+bindings) depend on it, instead of on the big target.  See
+<a href="https://chromium.googlesource.com/chromium/src/+/main/build/rust/tests/test_rust_api_from_cpp/mutual_recursion/README.md"><code>build/rust/tests/test_rust_api_from_cpp/mutual_recursion/README.md</code></a>
+for an example and for more details.  This option has some downsides:<ul>
+<li>The dependency on the big target is hidden: every executable that uses
+the Rust code has to depend on the big target, or linking fails.  Narrow
+<code>visibility</code> of the headers-only target (and of the Rust code) helps to
+prevent such link errors.</li>
+<li>Some GN attributes (e.g. <code>sources</code>, <code>deps</code>, <code>public_configs</code>, or
+<code>..._IMPLEMENTATION</code> defines) have to be split between, or kept
+consistent across, the big target and the headers-only target.</li>
+<li>The deps of the headers-only target can&#39;t depend on the big target either
+(so sometimes the same technique has to be applied to these deps too).</li>
 </ul>
 </li>
 </ul>
-<p><a href="https://cxx.rs"><code>cxx</code></a> does not read C++ headers when it generates its
-bindings.  The headers are used only later, when the generated <code>.cc</code> file is
-compiled.  Therefore <code>cxx</code> bindings may compile even if their dependencies are
-missing (e.g. because a generated header was already generated for another
-target).  This can cause flaky builds.  For example,
-<code>no_check_generated_targets</code> (see above) has several <code>..._cxx_generated</code>
-entries, because <code>gn check --check-generated</code> reports missing dependencies in
-the C++ files generated by <code>cxx</code>.  When you replace <code>cxx</code> with
-<code>rust_api_from_cpp</code>, you may have to add the missing dependencies.</p>
-<p>This is mostly a problem when Rust is added in the middle of a big target.  For
-example, if C++ code in <code>//content/browser</code> calls Rust, and this Rust code calls
-other C++ APIs from <code>//content/browser</code>, then GN reports a dependency cycle.
-To fix this, move the C++ APIs that Rust calls into a separate, smaller target
-(see also the &quot;Modularity&quot; section in
-<a href="../../chrome_browser_design_principles#modularity"><code>chrome_browser_design_principles.md</code></a>).
-There is no such problem when Rust only calls C++ APIs from lower layers (e.g.
-from <code>//base</code>), unless the bindings of these APIs are also used by Rust code
-inside the lower layer.</p>
-<p>Smaller targets with correct dependencies are good for Chromium even without
-Rust.  They make API boundaries clearer, and they can make builds faster and
-more reliable.</p>
 <h3 id="different-bindings-on-different-target-platforms">Different bindings on different target platforms</h3>
 <p>Public API of Crubit-generated bindings should be the same on all target
 platforms.  There are some known issues where the bindings may differ (e.g. see
