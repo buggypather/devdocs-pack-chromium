@@ -39,7 +39,7 @@ each test case.</p>
 <ul>
 <li>The <code>ActivityTestRule</code> is a static <code>@ClassRule</code></li>
 <li><code>setFinishActivity(false)</code> is called on the non-static <code>ActivityTestRule</code>.
-<code>BlankCTATabInitialStateRule</code> does this.</li>
+<code>AutoResetCtaTransitTestRule</code> does this.</li>
 </ul>
 <p>In either batched test type, <code>@ClassRule</code>s are applied only once per batch,
 while <code>@Rule</code>s are applied once per test case. <code>@BeforeClass</code> and <code>@AfterClass</code>
@@ -97,7 +97,7 @@ batch instead of once per test suite. To put multiple test suites into the same
 batch, you will have to use a shared custom batch name
 (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/2307650">example</a>).
 When batching across suites you’ll want to use something like
-<a href="https://source.chromium.org/chromium/chromium/src/+/main:chrome/test/android/javatests/src/org/chromium/chrome/test/batch/BlankCTATabInitialStateRule.java?q=BlankCTATabInitialStateRule&amp;ss=chromium&amp;originalUrl=https:%2F%2Fcs.chromium.org%2F">BlankCTATabInitialStateRule</a>
+<a href="https://source.chromium.org/chromium/chromium/src/+/main:chrome/test/android/javatests/src/org/chromium/chrome/test/transit/AutoResetCtaTransitTestRule.java">AutoResetCtaTransitTestRule</a>
 to persist static state (like the Activity) between test suites and perform any
 necessary state cleanup between tests.</p>
 <p>Note that there is an inherent tradeoff here between batch size and

@@ -136,29 +136,6 @@ is_debug=false</pre>
 <p>Use <code>build/android/asan_symbolize.py</code> to symbolize stack from <code>adb logcat</code>. It
 needs the <code>--output-directory</code> argument and takes care of translating the device
 path to the unstripped binary in the output directory.</p>
-<h2 id="building-with-v8_target_archarm">Building with v8_target_arch=&quot;arm&quot;</h2>
-<p>This is needed to detect addressability bugs in the ARM code emitted by V8 and
-running on an instrumented ARM emulator in a 32-bit x86 Linux Chromium. <strong>You
-probably don&#39;t want this, and these instructions have bitrotted because they
-still reference GYP. If you do this successfully, please update!</strong> See
-<a href="https://crbug.com/324207">https://crbug.com/324207</a> for some context.</p>
-<p>First, you need to install the 32-bit chroot environment using the
-<code>build/install-chroot.sh</code> script (as described in
-<a href="https://code.google.com/p/chromium/wiki/LinuxBuild32On64">https://code.google.com/p/chromium/wiki/LinuxBuild32On64</a>). Second, install the
-build deps:</p>
-<pre data-language="shell">precise32 build/install-build-deps.sh  \
-    # assuming your schroot wrapper is called 'precise32'</pre>
-<p>You&#39;ll need to make two symlinks to avoid linking errors:</p>
-<pre data-language="shell">sudo ln -s $CHROOT/usr/lib/i386-linux-gnu/libc_nonshared.a \
-    /usr/lib/i386-linux-gnu/libc_nonshared.a
-sudo ln -s $CHROOT/usr/lib/i386-linux-gnu/libpthread_nonshared.a \
-    /usr/lib/i386-linux-gnu/libpthread_nonshared.a</pre>
-<p>Now configure and build your Chrome:</p>
-<pre data-language="shell">GYP_GENERATOR_FLAGS=&quot;output_dir=out_asan_chroot&quot; GYP_DEFINES=&quot;asan=1 \
-    disable_nacl=1 v8_target_arch=arm sysroot=/var/lib/chroot/precise32bit/ \
-    chroot_cmd=precise32 host_arch=x86_64 target_arch=ia32&quot; gclient runhooks
-ninja -C out_asan_chroot/Release chrome</pre>
-<p><strong>Note</strong>: <code>disable_nacl=1</code> is needed for now.</p>
 <h2 id="running-on-chrome-os">Running on Chrome OS</h2>
 <p>For the linux-chromeos &quot;emulator&quot; build, run Asan following the instructions
 above, just like you would for Linux.</p>

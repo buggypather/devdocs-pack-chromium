@@ -354,13 +354,24 @@ test.skip('MyTestcase', function() {...});</pre>
 <p>To disable an entire suite, use <code>suite.skip()</code> instead of <code>suite()</code>:</p>
 <pre data-language="ts">// TODO(crbug.com/511960512): Flaky test.
 suite.skip('MySuite', function() {...});</pre>
-<p>To disable a test for a specific platform, use <code>&lt;if expr&gt;</code>:</p>
-<pre data-language="ts">// TODO(crbug.com/511960512): Flaky test.
-// &lt;if expr=&quot;not is_macosx&quot;&gt;
-test('LogsBookmarkCountMetric', async () =&gt; {
+<p>To disable a test for a specific platform, use <code>&lt;if expr&gt;</code> to choose between
+<code>test.skip()</code> and <code>test()</code> on a shared test function rather than wrapping
+<code>test(...)</code> in <code>// &lt;if expr=&quot;not is_...&quot;&gt;</code>. Keeping the test body outside
+<code>&lt;if expr&gt;</code> ensures TypeScript continues to type-check it on all platforms (and
+avoids unused-import errors):</p>
+<pre data-language="ts">async function logsBookmarkCountMetricTest() {
   ...
 }
+
+// &lt;if expr=&quot;is_macosx&quot;&gt;
+// TODO(crbug.com/511960512): Flaky on Mac.
+test.skip('LogsBookmarkCountMetric', logsBookmarkCountMetricTest);
+// &lt;/if&gt;
+// &lt;if expr=&quot;not is_macosx&quot;&gt;
+test('LogsBookmarkCountMetric', logsBookmarkCountMetricTest);
 // &lt;/if&gt;</pre>
+<p>Common <code>&lt;if expr&gt;</code> expressions: <code>is_linux</code>, <code>is_win</code>, <code>is_macosx</code>,
+<code>is_chromeos</code>, <code>is_android</code>, <code>is_ios</code>.</p>
 <h4 id="disabling-in-gtest-discouraged">Disabling in GTest (Discouraged)</h4>
 <p>Disabling a C++ GTest suite using the <code>DISABLED_</code> prefix is discouraged. There
 are often dozens of individual test cases under a single C++ GTest suite.
@@ -393,7 +404,7 @@ support reporting multiple results from a single GTest. Using this mechanism,
 each Mocha JS test can have its own entry in LUCI (see screenshot). The
 integration is accomplished by calling base::AddSubTestResult in
 WebUIMochaBrowserTest.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/cdcb360a84d925cbfc198b83eac479b54923bf62/docs/webui/images/luci_webui_js_test_results.png" alt="screenshot of WebUI JS test results in LUCI UI"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/18e25a0639a05d3a8a1ee791a8fa7d5038823a24/docs/webui/images/luci_webui_js_test_results.png" alt="screenshot of WebUI JS test results in LUCI UI"></p>
 <h3 id="common-errors">Common errors</h3>
 <p>Tests that rely on focus, blur, or other input-related events need to be added
 to the interactive_ui_tests build target rather than the browser_tests target.

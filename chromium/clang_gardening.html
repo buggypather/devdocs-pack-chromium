@@ -414,6 +414,11 @@ helpful especially in combination with <code>-Wl,-save-temps</code>.</p>
 <h2 id="crubit-failure">Crubit Failure</h2>
 <p>If one of the ToT Rust bots fails with an error that looks related to crubit,
 you can file a bug against the current crubit gardener (go/crubit-onduty).</p>
+<h2 id="abseil-def-file-errors">Abseil <code>.def</code> file errors</h2>
+<p>For <code>lld-link: error: &lt;root&gt;: undefined symbol</code> errors in
+<code>third_party_abseil-cpp_absl.dll</code> on Windows component builds, run
+<code>third_party/abseil-cpp/generate_def_files.py</code> on a linux machine as part of
+the clang roll (see <code>third_party/abseil-cpp/README.chromium</code>).</p>
 <h2 id="tips-and-tricks-1">Tips and tricks</h2>
 <p>Finding what object files differ between two directories:</p>
 <pre>$ diff -u &lt;(cd out.good &amp;&amp; find . -name &quot;*.o&quot; -exec sha1sum {} \; | sort -k2) \

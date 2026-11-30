@@ -1,11 +1,11 @@
 <h1>Linkers for macOS and iOS builds</h1>
-<p>Chromium defaults to LLVM&#39;s LLD linker for macOS and iOS builds, but supports opting into the Apple linker (ld-prime) for local macOS development.</p>
+<p>Chromium defaults to LLVM&#39;s LLD linker for macOS and iOS builds, but supports opting into the Apple linker (ld-prime) for local macOS and iOS development.</p>
 <h2 id="overview">Overview</h2>
 <p>Historically, Chromium migrated from Apple&#39;s legacy ld64 linker to LLD for both macOS and iOS builds to improve link times and unify the toolchain.</p>
 <p>Recent benchmarks show that Apple&#39;s new linker (ld-prime) is faster than LLD for local macOS development (tracked by <a href="https://crbug.com/502338406">https://crbug.com/502338406</a>). However, to maintain toolchain uniformity, control, and semantic equivalence across platforms, Chromium continues to default to LLD for all configurations. The Apple linker is supported as a developer-selectable opt-in.</p>
 <ul>
-<li><strong>LLD (Default)</strong>: Used for all macOS and iOS builds, including release builds, ThinLTO, bot builds, and default local developer builds.</li>
-<li><strong>Apple linker (ld-prime) (Opt-in)</strong>: Can be enabled for macOS builds by setting <code>use_lld = false</code> in GN args. Supported only for local non-cross arm64 macOS development (ARM Mac) to get faster link times.</li>
+<li><strong>LLD (Default)</strong>: Used for all macOS and iOS builds except iOS arm64e, including release builds, ThinLTO, bot builds, and default local developer builds.</li>
+<li><strong>Apple linker (ld-prime) (Opt-in)</strong>: Can be enabled for macOS and iOS builds by setting <code>use_lld = false</code> in GN args. Supported only for local development on ARM Macs (non-cross arm64 macOS builds and arm64 iOS simulator builds) to get faster link times.</li>
 </ul>
 <h2 id="lld-background--design-decisions">LLD Background &amp; Design Decisions</h2>
 <p>Using LLD as the default linker offers several advantages:</p>
@@ -22,7 +22,8 @@
 </ul>
 <h3 id="ios-builds">iOS Builds</h3>
 <ul>
-<li><strong>Default:</strong> LLD is used for all builds. Opt-in support for the Apple linker is tracked in <a href="https://crbug.com/518651436">https://crbug.com/518651436</a>.</li>
+<li><strong>Default:</strong> LLD is used for all builds except arm64e, which always uses the Apple linker because LLD does not support pointer authentication yet (<a href="https://crbug.com/408032145">https://crbug.com/408032145</a>).</li>
+<li><strong>Opt-in (Apple linker ld-prime):</strong> Set <code>use_lld = false</code> in <code>args.gn</code>. Supported only for local arm64 simulator builds on ARM Macs to improve link speed (yielding a 4.5-5x speedup with a cold file cache and 1.8-3.1x with a warm one, <a href="https://crbug.com/518651436">https://crbug.com/518651436</a>). iOS has no component build, so every build links the full app and the linker speed shows directly in the edit-build loop. ThinLTO builds are not supported.</li>
 </ul>
 <h2 id="future-work--lld-optimizations">Future Work &amp; LLD Optimizations</h2>
 <p>We are committed to further improving LLD performance to close the speed gap with the Apple linker. We will continue to evaluate both linkers as they evolve.</p>

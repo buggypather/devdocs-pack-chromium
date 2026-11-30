@@ -1,0 +1,420 @@
+<h1>Playbook for Reducing .data.rel.ro</h1>
+<p>This playbook catalogs techniques for moving large static tables and constants
+out of <code>.data.rel.ro</code> into position-independent <code>.rodata</code>.</p>
+<p>These patterns are optimization options, not general C++ style rules. Each
+trades simplicity—and sometimes compile time or linker string merging—against
+private dirty RAM and binary size. Apply them only when measurements identify a
+large <code>.data.rel.ro</code> table worth the complexity (see
+<a href="#when-not-to-convert">When Not to Convert</a>), and weigh readability with code
+reviewers.</p>
+<p>Read <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/native_relocations.md">//docs/native_relocations.md</a> first for
+background on how ELF/PE dynamic relocations work and why <code>.data.rel.ro</code> adds
+startup latency and dirty RAM. See
+<a href="binary_size_explainer">binary_size_explainer.md</a> and
+<a href="optimization_advice">optimization_advice.md</a> for broader binary size
+guidance.</p>
+<h2 id="measuring-datarelro-and-relocations">Measuring <code>.data.rel.ro</code> and Relocations</h2>
+<p>Measure before and after every conversion. Moving data from <code>.data.rel.ro</code> to
+<code>.rodata</code> eliminates dynamic relocations, but total binary size can shrink or
+grow depending on struct padding, lookup code size, cross-TU string
+deduplication, and pointer width (4 bytes on 32-bit ARM vs. 8 bytes on 64-bit
+platforms).</p>
+<h3 id="inspecting-a-single-object-file">Inspecting a Single Object File</h3>
+<p>Compile without ThinLTO (e.g., <code>use_thin_lto = false</code> or a standard Debug build)
+so <code>.o</code> files contain ELF sections rather than LLVM bitcode:</p>
+<pre data-language="sh">autoninja -C out/Release obj/path/to/target/foo.o
+
+# Show .data.rel.ro* sections, symbol sizes, and every relocation entry.
+third_party/llvm-build/Release+Asserts/bin/llvm-readelf \
+    --sections --symbols --relocs out/Release/obj/path/to/target/foo.o
+
+# Distinguish .data from .data.rel.ro (also works on ThinLTO bitcode).
+third_party/llvm-build/Release+Asserts/bin/llvm-nm \
+    --format=darwin out/Release/obj/path/to/target/foo.o</pre>
+<h3 id="inspecting-linked-binaries-and-binary-size">Inspecting Linked Binaries and Binary Size</h3>
+<pre data-language="sh"># Total .data.rel.ro section sizes in a linked shared library (see
+# //docs/native_relocations.md for full --relocs and Windows PE commands).
+third_party/llvm-build/Release+Asserts/bin/llvm-readelf \
+    --sections out/Release/libmonochrome.so | grep rel.ro
+
+# Local SuperSize diff across .data.rel.ro, .rodata, and .text.
+tools/binary_size/diagnose_bloat.py HEAD -v</pre>
+<p>Always check the <code>android-binary-size</code> trybot (see
+<a href="android_binary_size_trybot">android_binary_size_trybot.md</a>) on changes that
+touch large tables.</p>
+<h2 id="techniques">Techniques</h2>
+<h3 id="1-export-inline-constexpr-char-instead-of-extern">1. Export <code>inline constexpr char[]</code> Instead of <code>extern</code></h3>
+<p>As noted in <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/native_relocations.md">//docs/native_relocations.md</a>, prefer
+<code>char[]</code> over <code>const char* const</code>. Prefer <code>inline constexpr char[]</code> over
+<code>extern const char[]</code> as well:</p>
+<pre data-language="cpp">// Header: zero relocations; characters are readable in consteval across TUs.
+inline constexpr char kPrefName[] = &quot;my.pref&quot;;</pre>
+<p>A <code>.cc</code> file cannot inspect the characters of an <code>extern const char[]</code> constant
+at compile time, so listing <code>extern</code> pref or switch names in a static table
+forces a dynamic relocation per entry. ThinLTO does not eliminate those
+relocations for runtime-indexed tables because <code>consteval</code> runs in the frontend
+before IR generation and ThinLTO does not rewrite pointer arrays into
+integer-offset pools. Switching those constants to <code>inline constexpr char[]</code>
+lets downstream tables copy or pool them at compile time.</p>
+<h3 id="2-inline-fixed-width-character-arrays">2. Inline Fixed-Width Character Arrays</h3>
+<p>When every string has the same length (2-char country codes, 4-char ISO 15924
+script or brand codes, 32-char CRX IDs) or a short bounded maximum (typically
+<code>&lt;= 12</code> bytes), store the characters inline in the struct.</p>
+<p>For C-string consumers, inline <code>char[N]</code> arrays decay to <code>const char*</code> at call
+sites with minimal churn:</p>
+<pre data-language="cpp">// Before: 2 pointers per entry in .data.rel.ro (16 bytes on 64-bit).
+struct LegacyEncoding {
+  const char* domain;
+  const char* encoding;
+};
+
+// After: 16 bytes per entry in .rodata, 0 relocations.
+struct LegacyEncoding {
+  char domain[3];     // 2 chars + NUL
+  char encoding[13];  // up to 12 chars + NUL
+};</pre>
+<p>For <code>base::MakeFixedFlatSet</code>, <code>base::MakeFixedFlatMap</code>, or sorted arrays, wrap
+<code>std::array&lt;char, N&gt;</code> in a small <code>constexpr</code> key type (see
+<code>autofill::FixedCountryCode</code> in
+<a href="https://chromium.googlesource.com/chromium/src/+/main/components/autofill/core/browser/geo/country_data.h">//components/autofill/core/browser/geo/country_data.h</a>
+for an in-tree <code>std::array&lt;char, 2&gt;</code> wrapper). Adding heterogeneous
+<code>std::string_view</code> comparisons avoids constructing a temporary key on lookup:</p>
+<pre data-language="cpp">template &lt;size_t N&gt;
+struct FixedBrandCode {
+  std::array&lt;char, N&gt; chars{};
+
+  // NOLINTNEXTLINE(google-explicit-constructor)
+  consteval FixedBrandCode(const char (&amp;s)[N + 1]) {
+    auto input = base::span(s);
+    CHECK(input.back() == '\0');
+    base::span(chars).copy_from(input.template first&lt;N&gt;());
+    CHECK(!std::string_view(chars).contains('\0'));
+  }
+
+  constexpr std::string_view view() const LIFETIME_BOUND {
+    return std::string_view(chars);
+  }
+
+  // Compare via string_view so byte order is unsigned on every architecture.
+  friend constexpr bool operator==(const FixedBrandCode&amp; a,
+                                   const FixedBrandCode&amp; b) {
+    return a.view() == b.view();
+  }
+  friend constexpr auto operator&lt;=&gt;(const FixedBrandCode&amp; a,
+                                    const FixedBrandCode&amp; b) {
+    return a.view() &lt;=&gt; b.view();
+  }
+  friend constexpr bool operator==(const FixedBrandCode&amp; a,
+                                   std::string_view b) {
+    return a.view() == b;
+  }
+  friend constexpr auto operator&lt;=&gt;(const FixedBrandCode&amp; a,
+                                    std::string_view b) {
+    return a.view() &lt;=&gt; b;
+  }
+};</pre>
+<p><code>base::MakeFixedFlatSet</code> and <code>base::MakeFixedFlatMap</code> default to <code>std::less&lt;&gt;</code>,
+so heterogeneous lookups with <code>std::string_view</code> work directly. For
+<code>std::ranges::binary_search</code> on a <code>std::array&lt;FixedBrandCode&lt;N&gt;, M&gt;</code>, pass a
+projection
+(<code>std::ranges::binary_search(kCodes, sv, {}, &amp;FixedBrandCode&lt;N&gt;::view)</code>) or
+<code>std::less&lt;&gt;{}</code>, because <code>std::ranges::less</code> requires a common reference type
+between the element and search key.</p>
+<p><strong>Size check:</strong> Compare wasted tail padding <code>entries * (max_len - avg_len)</code>
+against pointer savings <code>entries * sizeof(void*)</code> (4 bytes on 32-bit ARM). When
+the average length is much smaller than the maximum, use a string pool instead.</p>
+<h3 id="3-flat-string-pools-with-integer-offsets">3. Flat String Pools with Integer Offsets</h3>
+<p>For variable-length strings, pack all characters into a single contiguous
+<code>constexpr</code> array and reference entries by integer offset (<code>uint16_t</code> when the
+pool fits in 64 KiB, <code>uint32_t</code> otherwise).</p>
+<h4 id="existing-base-helpers">Existing <code>//base</code> Helpers</h4>
+<p>Chromium provides two zero-relocation types in <code>//base</code> (intended primarily for
+generated tables):</p>
+<ul>
+<li><code>base::subtle::StringSlice&lt;N, kData&gt;</code>
+(<a href="https://chromium.googlesource.com/chromium/src/+/main/base/strings/string_slice.h">//base/strings/string_slice.h</a>): stores
+<code>{offset, length}</code> using the smallest unsigned integer that holds <code>N</code>
+(<code>uint8_t</code>, <code>uint16_t</code>, or <code>uint32_t</code>) and converts implicitly to
+<code>std::string_view</code>. Best when strings do not need NUL terminators and
+callers want <code>std::string_view</code> in O(1) time.</li>
+<li><code>base::subtle::IndexPointer&lt;T, base&gt;</code>
+(<a href="https://chromium.googlesource.com/chromium/src/+/main/base/memory/index_pointer.h">//base/memory/index_pointer.h</a>): stores an
+<code>unsigned int</code> offset from a static array and converts to <code>const T*</code>. Best
+when callers expect NUL-terminated <code>const char*</code> pointers (or pointers into
+an element pool).</li>
+</ul>
+<h4 id="hand-written-consteval-two-pass-packing">Hand-Written <code>consteval</code> Two-Pass Packing</h4>
+<p>For checked-in C++ tables or X-macro <code>.inc</code> files, you can pack the pool at
+compile time in two <code>consteval</code> passes: pass 1 computes the exact pool size, and
+pass 2 fills <code>std::array&lt;char, kStringPoolSize&gt;</code> plus an offset array.</p>
+<p>Keep the raw pointer table in an anonymous namespace (never with external
+linkage) and reference it only from <code>consteval</code> lambdas or functions so the
+compiler does not emit it into <code>.data.rel.ro</code> (verify with <code>llvm-readelf</code> that
+no runtime ODR-use accidentally retains it). The example below packs entries
+sequentially with a trailing sentinel offset (<code>offsets[N] == kStringPoolSize</code>);
+see below for NUL-terminated or deduplicated variants:</p>
+<pre data-language="cpp">namespace {
+
+struct RawEntry {
+  uint32_t value;
+  std::string_view name;
+};
+
+constexpr auto kRawEntries = std::to_array&lt;RawEntry&gt;({
+    {0x0001, &quot;ALPHA&quot;},
+    {0x0002, &quot;BETA_LONG_NAME&quot;},
+});
+constexpr size_t kEntryCount = kRawEntries.size();
+
+constexpr size_t kStringPoolSize = []() consteval {
+  size_t total = 0;
+  for (const auto&amp; entry : kRawEntries) {
+    total += entry.name.size();
+  }
+  return total;
+}();
+static_assert(kStringPoolSize &lt;= std::numeric_limits&lt;uint16_t&gt;::max());
+
+struct PackedTable {
+  std::array&lt;uint32_t, kEntryCount&gt; values{};
+  std::array&lt;uint16_t, kEntryCount + 1&gt; name_offsets{};
+  std::array&lt;char, kStringPoolSize&gt; string_pool{};
+};
+
+constexpr PackedTable kTable = []() consteval {
+  PackedTable out;
+  size_t pos = 0;
+  for (size_t i = 0; i &lt; kEntryCount; ++i) {
+    out.values[i] = kRawEntries[i].value;
+    out.name_offsets[i] = static_cast&lt;uint16_t&gt;(pos);
+    for (char c : kRawEntries[i].name) {
+      out.string_pool[pos++] = c;
+    }
+  }
+  out.name_offsets[kEntryCount] = static_cast&lt;uint16_t&gt;(pos);
+  return out;
+}();
+
+std::string_view GetEntryName(size_t index) {
+  size_t start = kTable.name_offsets[index];
+  size_t length = kTable.name_offsets[index + 1] - start;
+  return std::string_view(kTable.string_pool).substr(start, length);
+}
+
+}  // namespace</pre>
+<p><strong>Trade-offs:</strong> Two-pass <code>consteval</code> walks <code>kRawEntries</code> twice at compile time
+(because <code>std::array</code> requires <code>kStringPoolSize</code> as a template argument), adding
+compile time on very large tables. Because RELR already compresses relative
+relocation metadata tightly on disk, a private pool mainly wins by eliminating
+dirty <code>.data.rel.ro</code> pages and shrinking 64-bit pointers to
+<code>uint16_t</code>/<code>uint32_t</code> offsets—and can grow binary size by disabling cross-TU
+string merging (see <a href="#pitfalls">Pitfalls</a>).</p>
+<h4 id="types-of-string-pools">Types of String Pools</h4>
+<p>There are 3 common options for string pools:</p>
+<ol>
+<li>Store <code>offset</code> &amp; <code>length</code> explicitly.<ul>
+<li>Best when there is string duplication.</li>
+</ul>
+</li>
+<li>Store only <code>offsets</code> and use <code>offsets[i + 1] - offset[i]s</code> to compute the
+length.<ul>
+<li>Best when there is no duplication.</li>
+</ul>
+</li>
+<li>Use null-terminated strings and rely on <code>strlen</code><ul>
+<li>Best when you need null-terminated strings.</li>
+</ul>
+</li>
+</ol>
+<h3 id="4-build-time-code-generators">4. Build-Time Code Generators</h3>
+<p>Consider a build-time generator when a table already comes from JSON, IDL, GRD,
+or text inputs, or when packing it in C++ (for example, &gt;~1,000 entries or
+nested arrays) would require complicated <code>consteval</code> or macro logic, slow
+compile times, or hit Clang&#39;s <code>-fconstexpr-steps</code> limit. Generators add
+build-graph indirection and maintenance overhead, so avoid them for small or
+straightforward tables; when C++ packing would otherwise be intricate, a
+generator&#39;s main readability advantage is that the generated C++ source is
+concrete and easy to inspect directly instead of tracing <code>consteval</code> or macro
+expansions.</p>
+<h4 id="packing-nested-spans-basespanconst-t">Packing Nested Spans (<code>base::span&lt;const T&gt;</code>)</h4>
+<p>Static structs containing <code>base::span&lt;const T&gt;</code> hold a relocatable pointer plus
+a length. Replace nested sub-arrays with a single flat pool and <code>(offset, size)</code>
+slices:</p>
+<pre data-language="cpp">// Generated in .rodata with 0 relocations.
+inline constexpr char kStringPool[] = &quot;\0&quot; &quot;foo\0&quot; &quot;bar\0&quot;;
+inline constexpr uint32_t kItemPool[] = {10, 20, 30, 40};
+
+struct Slice {
+  uint16_t offset;
+  uint16_t size;
+};
+
+struct Entry {
+  uint16_t name_offset;  // index into kStringPool
+  Slice items;           // subspan of kItemPool
+};
+
+inline constexpr Entry kEntries[] = {
+    {1, {0, 2}},  // &quot;foo&quot;, {10, 20}
+    {5, {2, 2}},  // &quot;bar&quot;, {30, 40}
+};</pre>
+<h4 id="generator-guidelines">Generator Guidelines</h4>
+<ul>
+<li><strong>Sub-slice deduplication:</strong> Just as with string pools, deduplicating
+identical sub-arrays in <code>kItemPool</code> requires explicit <code>(offset, size)</code>
+slices, whereas non-deduplicated monotonic sub-arrays can use <code>N + 1</code>
+sentinel offsets.</li>
+<li><strong>UTF-16 code units in Python:</strong> When emitting <code>char16_t</code> (<code>u&quot;...&quot;</code>) pools,
+compute offsets with <code>len(s.encode(&#39;utf-16-le&#39;)) // 2</code>, not <code>len(s)</code>.
+Non-BMP characters occupy 2 UTF-16 code units, and <code>&#39;utf-16-le&#39;</code> omits the
+BOM.</li>
+<li><strong>Fail the build on overflow:</strong> Check <code>offset &gt; 0xFFFF</code> (or <code>size &gt; 0xFFFF</code>)
+in the generator and raise an error rather than silently truncating in C++.</li>
+<li><strong>Keep checked-in helpers out of Python:</strong> Put non-codegen-dependent struct
+definitions and lookup logic into checked-in <code>.h</code>/<code>.cc</code> files, and generate
+only the data tables.</li>
+<li><strong>Avoid threading pool pointers through sub-struct methods:</strong> Put lookup
+methods on the top-level <code>Data</code> holder (<code>data.Contains(entry, ...)</code>) instead
+of adding a <code>const Data&amp;</code> parameter to every nested struct method
+(<code>entry.Contains(data, ...)</code>). That keeps table structs pure POD.</li>
+<li><strong>Split new generators into two stacked CLs:</strong> When introducing a new Python
+generator for a large hand-written table, land CL 1 emitting byte-identical
+symbols, then stack CL 2 to switch the generated representation to <code>.rodata</code>
+pools.</li>
+</ul>
+<h3 id="5-struct-packing-soa-striping-and-isolating-pointers">5. Struct Packing, SoA Striping, and Isolating Pointers</h3>
+<p>Eliminating pointers from a struct is only half the win; poor alignment can
+waste <code>.rodata</code> bytes or leave unrelated fields in <code>.data.rel.ro</code>.</p>
+<ul>
+<li><strong>Order fields by descending alignment:</strong> Place <code>uint64_t</code>/<code>uint32_t</code> before
+<code>uint16_t</code> before <code>uint8_t</code>/<code>bool</code>, and add <code>static_assert(sizeof(Entry) == ...)</code> to prevent accidental padding regressions.</li>
+<li><strong>Stripe mismatched alignments (Struct-of-Arrays):</strong> Replacing <code>const char*</code>
+(8 bytes) with <code>uint16_t</code> (2 bytes) inside <code>struct { uint32_t value; uint16_t offset; }</code> still takes 8 bytes per entry due to 2 bytes of tail
+padding. Splitting into parallel arrays (<code>std::array&lt;uint32_t, N&gt; kValues</code>
+and <code>std::array&lt;uint16_t, N + 1&gt; kNameOffsets</code>) eliminates the padding,
+pairs directly with sentinel offsets, and improves cache locality when
+lookups scan or binary-search a single column without pulling cold fields
+into cache lines.</li>
+<li><strong>Separate unavoidable pointers from pure data:</strong> A single remaining pointer
+field (such as a function pointer, <code>const base::Feature*</code>, or cross-TU
+<code>extern</code> pointer) forces the <em>entire</em> array of structs into <code>.data.rel.ro</code>.
+If each 64-byte entry has one 8-byte pointer and 56 bytes of strings/flags,
+split the pointers into a parallel <code>kPointers[N]</code> array so the other 87.5%
+of each record moves to clean <code>.rodata</code>.</li>
+</ul>
+<h3 id="6-intra-table-indices-and-sorted-rodata-lookup-tables">6. Intra-Table Indices and Sorted <code>.rodata</code> Lookup Tables</h3>
+<ul>
+<li><p><strong>Replace intra-table pointers with indices:</strong> A static lookup table storing
+<code>const Entry*</code> pointers into a sibling array in the same file creates one
+relocation per entry. Store a <code>uint8_t</code> or <code>uint16_t</code> index instead.</p>
+</li>
+<li><p><strong>Replace <code>MakeFixedFlatMap&lt;std::string_view, V&gt;</code> with a sorted array:</strong>
+<code>base::MakeFixedFlatMap</code> and <code>base::MakeFixedFlatSet</code> keyed by
+<code>std::string_view</code> store a pointer per entry. Store a sorted
+<code>std::array&lt;CompactEntry, N&gt;</code> with <code>uint16_t</code> string-pool offsets and search
+it with <code>std::ranges::lower_bound</code> or <code>std::ranges::binary_search</code>:</p>
+<pre data-language="cpp">auto it = std::ranges::lower_bound(kEntries, key, {}, &amp;CompactEntry::name);
+if (it != kEntries.end() &amp;&amp; it-&gt;name() == key) {
+  return it-&gt;value;
+}</pre>
+<p>Ensure the array is sorted in unsigned byte (UTF-8 lexicographical) order to
+match <code>std::string_view</code> comparison (Python&#39;s <code>sorted()</code> on <code>str</code> matches
+UTF-8 byte order). Add a <code>static_assert(std::ranges::is_sorted(...))</code> for
+hand-maintained tables.</p>
+</li>
+<li><p><strong>Eliminate hidden <code>.L.ref.tmp</code> arrays:</strong> Initializing a
+<code>base::NoDestructor&lt;std::unordered_map&lt;std::string_view, V&gt;&gt;</code> (or
+<code>absl::flat_hash_map</code>) from a brace-enclosed <code>std::initializer_list</code> emits a
+hidden <code>.L.ref.tmp.*</code> array of string pointers in <code>.data.rel.ro</code> <em>and</em>
+allocates the map on the heap at runtime. Replacing it with a sorted
+<code>.rodata</code> <code>std::array</code> removes both the relocations and the heap allocation.</p>
+</li>
+</ul>
+<h3 id="7-specialized-encodings">7. Specialized Encodings</h3>
+<h4 id="gperf-tables-use-pic"><code>gperf</code> Tables: Use <code>%pic</code></h4>
+<p>By default, <code>gperf</code> emits a word table containing a <code>const char*</code> per slot. Add
+<code>%pic</code> to the <code>.gperf</code> input (see
+<a href="https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/build/scripts/core/css/templates/css_value_keywords.cc.tmpl">//third_party/blink/renderer/build/scripts/core/css/templates/css_value_keywords.cc.tmpl</a>)
+so <code>gperf</code> emits a single string pool and integer offsets in <code>.rodata</code>.</p>
+<h4 id="large-string-sets-dafsa">Large String Sets: DAFSA</h4>
+<p>For large static sets of printable 7-bit ASCII strings (domain lists, TLD lists,
+expired flag lists) or mappings from ASCII strings to small integers (<code>0–7</code>),
+use <a href="https://chromium.googlesource.com/chromium/src/+/main/net/tools/dafsa/make_dafsa.py">//net/tools/dafsa/make_dafsa.py</a> with
+<code>net::LookupStringInFixedSet</code>
+(<a href="https://chromium.googlesource.com/chromium/src/+/main/net/base/lookup_string_in_fixed_set.h">//net/base/lookup_string_in_fixed_set.h</a>).
+A DAFSA compiles the strings into a compact <code>.rodata</code> byte graph with aggressive
+prefix and suffix sharing and zero relocations.</p>
+<h4 id="sequential-only-tables-and-procedural-registration">Sequential-Only Tables and Procedural Registration</h4>
+<p>If a table is only walked linearly once (for example, registering preferences or
+event handler names), you do not need an offset array:</p>
+<ul>
+<li>Concatenate string literals with explicit <code>&quot;\0&quot;</code> separators (e.g., an
+X-macro expanding <code>X(foo)</code> to <code>&quot;foo\0&quot;</code>) into a single <code>constexpr char kNames[]</code> and iterate by advancing <code>sv.size() + 1</code>.</li>
+<li>If a table expands a small Cartesian product (such as
+<code>&quot;webkit.webprefs.fonts.&lt;family&gt;.&lt;script&gt;&quot;</code>) solely to register keys into a
+runtime map that copies them into <code>std::string</code>, store only the short factor
+arrays in <code>.rodata</code> and format each key into a stack buffer in a loop.</li>
+</ul>
+<h4 id="hash-only-tables">Hash-Only Tables</h4>
+<p>When callers only test membership or map a string key to a small value and never
+enumerate or print the original keys, consider storing sorted <code>uint64_t</code> (or
+build-verified collision-free <code>uint32_t</code>) hashes in <code>.rodata</code> and dropping the
+string pool entirely. Verify zero collisions at build time, and only use
+truncated hashes where the collision probability against untrusted inputs is
+acceptable.</p>
+<h3 id="8-compiler-generated-relocation-tables">8. Compiler-Generated Relocation Tables</h3>
+<p>Relocations do not only come from explicit global arrays; the compiler can also
+synthesize <code>.data.rel.ro</code> tables for control flow:</p>
+<ul>
+<li><strong>Dense <code>switch</code> returning pointers or <code>std::string_view</code>:</strong> Clang lowers
+dense <code>switch (enum_val)</code> statements returning string literals or global
+object references into a <code>[Switch table]</code> pointer array in <code>.data.rel.ro</code>.
+Replace the <code>switch</code> with direct indexing into a <code>.rodata</code> string-offset
+array (or a contiguous storage array ordered by enum value).</li>
+<li><strong>Multi-variant <code>std::visit</code>:</strong> Calling <code>std::visit(visitor, v1, v2)</code> on a
+<code>std::variant</code> with <code>N</code> alternatives emits an <code>N × N</code> function-pointer
+dispatch matrix (<code>__fmatrix</code>) in <code>.data.rel.ro</code>. When off-diagonal
+combinations return a constant default, guard with <code>if (v1.index() != v2.index()) { return false; }</code> and dispatch on a single variant—shrinking
+<code>__fmatrix</code> from <code>N × N</code> to <code>N</code> (or use an explicit <code>switch</code> on <code>v1.index()</code>
+to eliminate <code>__fmatrix</code> completely).</li>
+</ul>
+<h2 id="pitfalls">Pitfalls</h2>
+<ul>
+<li><strong>Linker string merging (<code>SHF_MERGE | SHF_STRINGS</code>):</strong> Normal C++ string
+literals live in <code>.rodata.str1.1</code> with <code>SHF_MERGE | SHF_STRINGS</code>, allowing
+the linker to deduplicate identical strings across the entire binary.
+Strings packed into a custom <code>constexpr char kStringPool[]</code> are <em>not</em> merged
+across translation units. If a table duplicates strings already present
+elsewhere (such as feature or flag names)—or is small on 32-bit builds where
+pointers are only 4 bytes—a private pool can grow binary size even while
+dropping <code>.data.rel.ro</code> to zero.</li>
+<li><strong>Dangling <code>std::string_view</code> returns:</strong> Annotate view getters backed by
+inline struct storage with <code>LIFETIME_BOUND</code>, and never return a
+<code>std::string_view</code> referencing a temporary or a mutable cache entry.</li>
+<li><strong>Component builds (<code>is_component_build = true</code>):</strong> Moving helper methods
+between structs or removing <code>*_EXPORT</code> annotations can break component-build
+linking (<code>out/Debug</code>) even when static Release builds pass. Always verify a
+component build.</li>
+<li><strong><code>-Werror,-Wunreachable-code-return</code> in <code>consteval</code> checks:</strong> Inside a
+<code>consteval</code> validation lambda, checking a trivially constant expression
+(such as <code>if (kOffsets.front() != 0) { return false; }</code>) can fail bots with
+<code>-Wunreachable-code-return</code>. Hoist constant invariants into standalone
+<code>static_assert</code>s.</li>
+</ul>
+<h2 id="when-not-to-convert">When Not to Convert</h2>
+<p>Skip conversion when the cost outweighs the relocation savings:</p>
+<ul>
+<li><strong>Public third-party or C ABI structs:</strong> Tables whose elements are returned
+by raw pointer across a fixed C API (such as FFmpeg codec descriptors or
+Android <code>JNINativeMethod</code> registration arrays).</li>
+<li><strong>Polymorphic singleton arrays:</strong> Arrays of objects carrying a <code>vptr</code> where
+virtual dispatch is central to the design.</li>
+<li><strong>Tiny tables:</strong> Tables with fewer than ~10–20 relocations where lookup
+<code>.text</code> or readability cost outweighs a few dozen bytes of <code>.data.rel.ro</code>.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/binary_size/relocations_playbook.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/binary_size/relocations_playbook.md</a>
+  </p>
+</div>

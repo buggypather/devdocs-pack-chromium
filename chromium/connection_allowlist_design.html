@@ -94,11 +94,34 @@ is used to restore the network restrictions on the new <code>NetworkContext</cod
 </ul>
 </li>
 <li><strong>Lifetime &amp; Cleanup</strong>:<ul>
-<li>When a document&#39;s <code>DocumentAssociatedData</code> or worker is destroyed, if it
-holds the last reference to the ref-counted <code>network_restrictions_id</code>, it
-schedules a cleanup of the restriction mapping from the Network Service
-and <code>StoragePartitionImpl</code> using
-<code>StoragePartitionImpl::ClearNetworkRestrictionsAfterDelay</code>.</li>
+<li>Every registered <code>network_restrictions_id</code> has a clear owner responsible for
+scheduling cleanup via
+<code>StoragePartitionImpl::ClearNetworkRestrictionsAfterDelay</code> (which only sends
+<code>NetworkContext::ClearNetworkRestrictions</code> IPCs for IDs actually present in
+<code>StoragePartitionImpl::network_restrictions_ids_</code>):<ul>
+<li><strong>Pre-commit navigations</strong>: <code>NavigationRequest</code> tracks the
+<code>StoragePartitionImpl</code> where its <code>network_restrictions_id</code> was registered
+and clears it if the navigation fails (<code>OnRequestFailedInternal</code>, e.g.,
+before committing an error page) or is destroyed without committing.</li>
+<li><strong>Committed documents</strong>: <code>DocumentAssociatedData</code> clears its
+ref-counted <code>network_restrictions_id</code> when the last document holding a
+reference is destroyed (checking
+<code>StoragePartitionImpl::HasNetworkRestrictions</code> first so unrestricted
+documents do not queue delayed tasks).</li>
+<li><strong>Workers</strong>: <code>DedicatedWorkerHost</code>, <code>SharedWorkerHost</code>, and
+<code>ServiceWorkerVersion</code> clear their <code>network_restrictions_id</code> on
+destruction (<code>ServiceWorkerVersion</code> and <code>ServiceWorkerRegisterJob</code> check
+<code>StoragePartitionImpl::HasNetworkRestrictions</code> first so unrestricted
+workers do not queue delayed tasks). During Service Worker registration
+and update checks, <code>ServiceWorkerRegisterJob</code> clears
+<code>creator_network_restrictions_id_</code> in its destructor. Script update checks
+restrict script fetches via <code>creator_network_restrictions_id_</code> without
+pre-registering a candidate worker ID; only when an update (<code>kDifferent</code>)
+creates a new <code>ServiceWorkerVersion</code> does <code>StartWorker()</code> register that
+version&#39;s <code>network_restrictions_id</code> via
+<code>MaybeRegisterNetworkRestrictions()</code>.</li>
+</ul>
+</li>
 <li><strong>Selecting the ID at Calling Sites</strong>:
 When a calling site initiates a request or creates a connection (e.g.
 WebSocket, WebTransport) that expects a <code>network_restrictions_id</code>, it

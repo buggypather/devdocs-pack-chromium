@@ -185,6 +185,8 @@ more detail than the stack trace will.</li>
 <ul>
 <li>If there&#39;s a notable increase in <code>.data.rel.ro</code>:<ul>
 <li>Ensure there are not <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/native_relocations.md">excessive relocations</a>.</li>
+<li>See the <a href="relocations_playbook">relocations playbook</a> for concrete
+techniques to move static data into <code>.rodata</code>.</li>
 </ul>
 </li>
 <li>If there&#39;s a notable increase in <code>.rodata</code>:<ul>

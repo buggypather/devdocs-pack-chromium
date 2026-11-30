@@ -29,14 +29,14 @@ load() on the element when responding to a user gesture.</p>
 <h2 id="autoplay-flowchart">Autoplay flowchart</h2>
 <p>The treatments of autoplay by different methods are different. For autoplay by
 attribute, it is:</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/cdcb360a84d925cbfc198b83eac479b54923bf62/docs/media/autoplay_by_attribute.png" alt="Autoplay by attribute"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/18e25a0639a05d3a8a1ee791a8fa7d5038823a24/docs/media/autoplay_by_attribute.png" alt="Autoplay by attribute"></p>
 <p>This means if autoplay is initiated by attribute, it enters the autoplaying
 phase, we play it as long as the video is visible. When the page explicitly
 calls <code>play()</code>, <code>pause()</code>, we leave the autoplaying phase. When the page tries
 to unmute the video, we check the gesture lock and pause the video if it is
 still <code>true</code>.</p>
 <p>For autoplay by <code>play()</code> method, it is:</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/cdcb360a84d925cbfc198b83eac479b54923bf62/docs/media/autoplay_by_play_method.png" alt="Autoplay by play() method"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/18e25a0639a05d3a8a1ee791a8fa7d5038823a24/docs/media/autoplay_by_play_method.png" alt="Autoplay by play() method"></p>
 <p>This means if autoplay is initiated by <code>play()</code> method, we continue playing the
 video as normal <code>play()</code>. However if the page tries to unmute the video, we check
 the gesture lock and pause the video if it is still <code>true</code>.</p>

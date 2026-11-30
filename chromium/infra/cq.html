@@ -313,6 +313,15 @@ attribute of the tryjob parameter to the try builder&#39;s definition e.g.</p>
           ],
       ),
   )</pre>
+<h3 id="why-was-a-test-skipped-on-my-cl-even-though-it-depends-on-my-change">Why was a test skipped on my CL even though it depends on my change?</h3>
+<p>Most tests are selected by <code>gn analyze</code> based on the build graph. Some tests
+additionally declare <code>location_filters</code>: a list of path regexps (relative to
+<code>src/</code>, each must fully match) set via <code>targets.mixin(location_filters = ...)</code>
+in <code>//infra/config</code>. On try builders, such a test is only compiled and run if at
+least one file modified by the CL matches one of the regexps; otherwise its step
+shows &quot;This test is not being run because no file affected by the CL matches its
+location_filters&quot;. CI builders and Mega CQ runs always run these tests, so
+regressions are still caught after submission.</p>
 <h2 id="flakiness">Flakiness</h2>
 <p>The CQ can sometimes be flaky. Flakiness is when a test on the CQ fails, but
 should have passed (commonly known as a false negative). There are a few common

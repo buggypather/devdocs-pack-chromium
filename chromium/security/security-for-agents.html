@@ -91,14 +91,19 @@ meant to be exposed to Javascript.</p>
 The three that are most relevant for security purposes are:</p>
 <ul>
 <li>&quot;Release&quot;, which means <code>is_asan=false is_debug=false</code> in args.gn</li>
-<li>&quot;Debug&quot;, which means <code>is_asan=false is_debug=true</code> in args.gn</li>
+<li>&quot;DCHECK&quot;, which means
+<code>is_asan=false is_debug=false dcheck_always_on=false v8_dcheck_always_on=true</code>
+in args.gn</li>
 <li>&quot;ASAN&quot;, which means <code>is_asan=true is_debug=false</code> in args.gn</li>
 </ul>
+<p>We do not build <code>chrome</code> or <code>d8</code> with <code>is_debug=true</code>; do not use or require
+<code>is_debug=true</code> in your reports.</p>
 <p>There are several different ways that invariants in Chromium and V8 are
-enforced. The CHECK macro enforces an invariant even in released builds, and the
-DCHECK macro enforces an invariant in debug builds only. Some kinds of invariant
-violation, like indexing outside the bounds of a base::span, are also detected
-in release builds and cause an immediate crash.</p>
+enforced. The CHECK macro enforces an invariant even in release builds, and the
+DCHECK macro enforces an invariant only when enabled at build time (such as in a
+DCHECK build for V8). Some kinds of invariant violation, like indexing outside
+the bounds of a base::span, are also detected in release builds and cause an
+immediate crash.</p>
 <h2 id="attacks">Attacks</h2>
 <p>Every attack comes with a series of steps, which are generally supplied as a
 short program, called a &quot;proof of concept&quot;. A &quot;proof of concept&quot; provides
@@ -148,9 +153,12 @@ attacker-supplied arguments</li>
 from JavaScript. If that does not work for some reason, the proof of concept
 <strong>may</strong> be in the form of a patch intended to apply to the Chromium source tree.
 If so, this patch must modify code that is only executed in the renderer, to
-simulate a compromised renderer process. Never patch browser process code, add
+simulate a compromised renderer process. Do not patch browser process code, add
 test-only observers or delegates, or simulate native OS nested loops with
-<code>base::RunLoop</code>.</p>
+<code>base::RunLoop</code>—<strong>except</strong> when a browser-process patch only adds a sleep or
+timing delay (e.g., <code>Sleep()</code>, <code>PostDelayedTask</code>) to widen a race window and
+reliably trigger an existing race condition on an otherwise unmodified
+production code path.</p>
 <p>Anything that does not lead to one of these consequences is almost certainly not
 a valid proof of concept for an escalated code execution bug.</p>
 <h3 id="renderer-code-execution">Renderer Code Execution</h3>
@@ -175,9 +183,9 @@ security bugs.</p>
 <li>Cause the renderer process to crash with an ASAN failure indicating an
 out-of-bounds read, out-of-bounds write, use-after-free, or use-after-poison,
 or</li>
-<li>Cause a debug renderer to crash with a DCHECK failure from V8</li>
+<li>Cause a DCHECK build of the renderer to crash with a DCHECK failure from V8</li>
 <li>Cause an ASAN build of d8 to crash with an ASAN failure</li>
-<li>Cause a debug build of d8 to crash with a DCHECK failure</li>
+<li>Cause a DCHECK build of d8 to crash with a DCHECK failure</li>
 </ul>
 <p>Not all DCHECK failures in V8 or d8 are security bugs, but many are, so to be
 conservative we assume that all of them are security bugs until we are confident
@@ -232,9 +240,18 @@ even outright crashes</li>
 <li>Any attack assuming a remote debug protocol connection to Chromium</li>
 <li>Bugs in other apps reachable via Intents or external URL handlers from
 Chromium</li>
-<li>Bugs in dependencies of Chromium which are not reachable in Chromium itself</li>
-<li>Bugs in tests, or PoCs that patch browser code, use hypothetical observers,
-or call internal C++ methods directly</li>
+<li>Bugs in third-party dependencies that Chromium does not own which are not
+reachable in Chromium itself. Bugs in dependencies that Chromium owns—ANGLE
+(<code>//third_party/angle/</code>), BoringSSL (<code>//third_party/boringssl/</code>), Dawn
+(<code>//third_party/dawn/</code>), V8 (<code>//v8/</code>), and WebRTC
+(<code>//third_party/webrtc/</code>)—are valid reports (assessed as
+<code>Security_Impact-None</code> for Chromium without clear evidence of reachability in
+Chromium); consult each project&#39;s <code>SECURITY.md</code> (such as
+<code>//third_party/boringssl/src/SECURITY.md</code> and <code>//v8/SECURITY.md</code>) or project
+security documentation for guidance.</li>
+<li>Bugs in tests, or PoCs that patch browser code (other than adding a sleep or
+timing delay to enable a race condition), use hypothetical observers, or call
+internal C++ methods directly</li>
 <li>Causing AI features in Chromium to emit misleading or harmful output by
 entering a crafted prompt</li>
 <li>Bugs that use an unsupported, developer-only, or experimental flag or feature,
@@ -287,7 +304,8 @@ process. The single-purpose WebNN compilation process was created
 specifically to move CoreML model compilation into a minimal attack surface
 and remove this broad temporary directory access from the GPU process.</li>
 </ul>
-<p>These are not security bugs, regardless of how easy they are to trigger. Under
+<p>These are not security bugs in Chromium, regardless of how easy they are to
+trigger. Unless a component or subproject <code>SECURITY.md</code> states otherwise, under
 no circumstances is something matching an entry in this list a security bug. A
 report matches an entry only when the entry describes the bug itself, not just
 the suggested fix or one detail of the report.</p>
@@ -313,7 +331,7 @@ project-specific framework to evaluate severities and we ignore CVSS estimates
 from reporters.</li>
 <li>Do include these sections:<ul>
 <li>Written description of attack steps</li>
-<li>Symbolized ASAN stack trace or debug crash report, if relevant</li>
+<li>Symbolized ASAN stack trace or DCHECK crash report, if relevant</li>
 <li>A short description of the security consequences of the attack, using the
 terms given above</li>
 <li>Which revision, build arguments (args.gn), and command-line flags you

@@ -94,7 +94,9 @@ third_party/llvm-build/Release+Asserts/bin/llvm-readelf --relocs out/Release/lib
 python tools\win\pe_summarize.py out\Release\chrome.dll</pre>
 <h2 id="can-i-avoid-them">Can I avoid them?</h2>
 <p>It&#39;s not practical to avoid them altogether, but there are times when you can be
-smart about them.</p>
+smart about them. See
+<a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/binary_size/relocations_playbook.md">//docs/speed/binary_size/relocations_playbook.md</a>
+for a playbook of techniques to move static tables out of <code>.data.rel.ro</code>.</p>
 <p>For Example:</p>
 <pre data-language="c++">// The following uses 2 bytes of padding for each smaller string but creates no relocations.
 // Total size overhead: 4 * 5 = 20 bytes.

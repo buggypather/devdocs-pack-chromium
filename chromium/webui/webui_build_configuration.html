@@ -236,9 +236,9 @@ in path_mappings.py (e.g. //ui/webui/resources/ deps).</p>
 manifest_files: Optional parameter. List of manifest files (e.g. from
                 generate_mojo_manifest() or ts_library() targets) whose listed
                 .js files should be mapped to their corresponding .d.ts files
-                using the `dts_dir` (or `base_dir`) and optional `url_prefix`
-                recorded in each manifest. Must be specified together with
-                `manifest_deps`.
+                using the `dts_dir` (or `base_dir`) and optional
+                `import_path_prefix` recorded in each manifest. Must be
+                specified together with `manifest_deps`.
 manifest_deps: Optional parameter. Targets generating |manifest_files|. Must be
                specified together with `manifest_files`.
 webui_context_type: What import scheme(s) should be mapped for the UI. Options:
@@ -559,9 +559,9 @@ webui_mojo_library(&quot;mojo_bindings_webui&quot;) {
 }</pre>
 <h3 id="generate_mojo_manifest"><strong>generate_mojo_manifest</strong></h3>
 <p>This rule writes a JSON manifest file (<code>entries</code> containing <code>base_dir</code>,
-<code>dts_dir</code>, optional <code>url_prefix</code>, and <code>files</code>) combining a target&#39;s own Mojo JS
-files with the entries from any dependent Mojo manifests (<code>dep_manifests</code>).
-Used internally by <code>webui_mojo_library()</code> and
+<code>dts_dir</code>, optional <code>import_path_prefix</code> and <code>serve_path_prefix</code>, and <code>files</code>)
+combining a target&#39;s own Mojo JS files with the entries from any dependent Mojo
+manifests (<code>dep_manifests</code>). Used internally by <code>webui_mojo_library()</code> and
 <code>//ui/webui/resources/mojo:mojo_manifest</code>.</p>
 <h4 id="arguments-14"><strong>Arguments</strong></h4>
 <pre>out_manifest: Output path for the generated `.json` manifest file.
@@ -569,9 +569,18 @@ base_dir: Optional parameter (required when `in_files` is specified). Base
           directory containing files listed in `in_files`.
 dts_dir: Optional parameter. Directory containing the `.d.ts` files emitted by
          `ts_library()` for `in_files`. Defaults to `base_dir`.
-url_prefix: Optional parameter. Import/resource URL prefix prepended to each
-            entry in `in_files` (e.g. the target's repository-relative
-            directory).
+import_path_prefix: Optional parameter. Prefix prepended to each entry in
+                    `in_files` to form the module specifier used in `import`
+                    statements (e.g. the target's repository-relative
+                    directory), as well as the default GRD/served path when
+                    packaged into a WebUI's own GRD.
+serve_path_prefix: Optional parameter. Served URL/path prefix override. Should
+                   only be set when files in `in_files` are served from a
+                   different runtime location than
+                   `/&lt;import_path_prefix&gt;/&lt;file&gt;` (or `/&lt;file&gt;` when
+                   `import_path_prefix` is unset), e.g. `&quot;//resources/mojo&quot;`
+                   for shared Mojo bindings served from
+                   `chrome://resources/mojo/`.
 in_files: Optional parameter. List of `.js` file paths relative to `base_dir`
           and `dts_dir` produced by the current target.
 dep_manifests: Optional parameter. List of manifest files from dependent
@@ -587,9 +596,39 @@ public_deps: Optional parameter. Targets generating `in_files` or
 generate_mojo_manifest(&quot;my_mojo_manifest&quot;) {
   out_manifest = &quot;$target_gen_dir/my_mojo_manifest.json&quot;
   base_dir = &quot;$target_gen_dir/tsc&quot;
-  url_prefix = rebase_path(target_gen_dir, root_gen_dir)
+  import_path_prefix = rebase_path(target_gen_dir, root_gen_dir)
   in_files = [ &quot;my_webui.mojom-webui.js&quot; ]
   public_deps = [ &quot;:build_ts&quot; ]
+}</pre>
+<h3 id="generate_import_map"><strong>generate_import_map</strong></h3>
+<p>This rule injects a <code>&lt;script type=&quot;importmap&quot;&gt;</code> tag into a WebUI&#39;s entrypoint
+HTML file(s) and generates a matching <code>test_loader.html</code> in <code>out_folder</code>.</p>
+<h4 id="arguments-15"><strong>Arguments</strong></h4>
+<pre>in_files: Required parameter. List of entrypoint `.html` files to inject the
+          import map into.
+in_folder: Optional parameter. Directory containing `in_files`. Defaults to `.`.
+out_folder: Optional parameter. Directory where the modified `in_files` and
+            `test_loader.html` will be written. Defaults to `target_gen_dir`.
+out_manifest: Optional parameter. Output path for a JSON manifest listing
+              `out_folder` as `base_dir` and the generated HTML files (including
+              `test_loader.html`) as `files`, suitable for passing to
+              `generate_grd()`'s `manifest_files`.
+manifest_files: Optional parameter. List of manifest files whose entries should
+                be added to the import map. Each `&lt;import_path_prefix&gt;/&lt;file&gt;`
+                (or `&lt;file&gt;`) entry is mapped to `&lt;serve_path_prefix&gt;/&lt;file&gt;`
+                when `serve_path_prefix` is set on the manifest entry, or to
+                `/&lt;import_path_prefix&gt;/&lt;file&gt;` (or `/&lt;file&gt;`) otherwise.</pre>
+<h4 id="example-11"><strong>Example</strong></h4>
+<pre data-language="python">import(&quot;//ui/webui/resources/tools/generate_import_map.gni&quot;)
+
+generate_import_map(&quot;generate_import_map&quot;) {
+  in_files = [ &quot;my_webui.html&quot; ]
+  out_folder = &quot;$target_gen_dir/html_with_importmap&quot;
+  out_manifest = &quot;$target_gen_dir/generate_import_map_manifest.json&quot;
+  deps = [ &quot;//chrome/browser/ui/webui/my_webui:mojo_bindings_webui&quot; ]
+  manifest_files = [
+    &quot;$root_gen_dir/chrome/browser/ui/webui/my_webui/mojo_bindings_webui_manifest.json&quot;,
+  ]
 }</pre>
 <h3 id="build_webui"><strong>build_webui</strong></h3>
 <!-- TODO(crbug.com/40230335): Elevate build_webui() to the top of this document
@@ -597,7 +636,7 @@ generate_mojo_manifest(&quot;my_mojo_manifest&quot;) {
 more info (internal only).</p>
 <p>The flow diagram below shows a high level view of how a typical modern
 user-facing WebUI is being built.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/cdcb360a84d925cbfc198b83eac479b54923bf62/docs/webui/images/webui_build_pipeline.png" alt="WebUI build pipeline flow diagram"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/18e25a0639a05d3a8a1ee791a8fa7d5038823a24/docs/webui/images/webui_build_pipeline.png" alt="WebUI build pipeline flow diagram"></p>
 <p>This umbrella rule captures the most common WebUI build pipeline configuration
 and aims to hide the complexity of having to define all previously described
 rules directly. Using build_webui() is the recommended approach for most modern
@@ -630,7 +669,7 @@ rules described earlier.</p>
 parameters.</p>
 <p>Only <code>:build_ts</code>, <code>:resources</code>, <code>:build_grdp</code> and <code>:build_zip</code> targets are
 public and can be referred to from other parts of the build.</p>
-<h4 id="arguments-15"><strong>Arguments</strong></h4>
+<h4 id="arguments-16"><strong>Arguments</strong></h4>
 <pre>
 List of files params:
 static_files: Optional parameter. List of
@@ -759,7 +798,7 @@ eslint_enable_web_component_missing_deps: Defaults to &quot;false&quot;. Only ap
                                           also turned on. See
                                           |enable_web_component_missing_deps| in
                                           eslint_ts().</pre>
-<h4 id="example-11"><strong>Example</strong></h4>
+<h4 id="example-12"><strong>Example</strong></h4>
 <pre data-language="python">import(&quot;//ui/webui/resources/tools/build_webui.gni&quot;)
 
 build_webui(&quot;build&quot;) {
@@ -812,7 +851,7 @@ build_webui(&quot;build&quot;) {
 <h3 id="build_webui_tests"><strong>build_webui_tests</strong></h3>
 <p>The flow diagram below shows a high level view of how a typical modern user-facing
 WebUI&#39;s tests are built.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/cdcb360a84d925cbfc198b83eac479b54923bf62/docs/webui/images/webui_build_pipeline_tests.png" alt="WebUI tests build pipeline flow diagram"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/18e25a0639a05d3a8a1ee791a8fa7d5038823a24/docs/webui/images/webui_build_pipeline_tests.png" alt="WebUI tests build pipeline flow diagram"></p>
 <p>This umbrella rule captures the most common WebUI test build pipeline
 configuration and aims to hide the complexity of having to define multiple other
 targets directly. Using build_webui_tests() is the recommended approach for most
@@ -829,7 +868,7 @@ chrome://webui-test/&lt;webui_name&gt;/</p>
 <p>The parameters passed to build_webui_tests() are forwarded as needed to
 the targets above. Only the &quot;:build_grdp&quot; target is public and can be referred
 to from other parts of the build.</p>
-<h4 id="arguments-16"><strong>Arguments</strong></h4>
+<h4 id="arguments-17"><strong>Arguments</strong></h4>
 <pre>is_chrome_untrusted: Set to true if testing a chrome-untrusted:// UI. Optional
                      parameter. Allows importing shared test files from
                      chrome-untrusted://webui-test/ instead of
@@ -863,7 +902,7 @@ Other params
 enable_type_aware_eslint_checks: Defaults to &quot;true&quot;. Turns on additional
                                  type-aware ESLint checks. See
                                  eslint_ts() for more details.</pre>
-<h4 id="example-12"><strong>Example</strong></h4>
+<h4 id="example-13"><strong>Example</strong></h4>
 <pre data-language="python">import(&quot;//chrome/test/data/webui/settings/tools/build_webui_tests.gni&quot;)
 
 build_webui_tests(&quot;build&quot;) {

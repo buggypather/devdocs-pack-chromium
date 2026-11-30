@@ -248,8 +248,9 @@ and a fuzzer bonus, as outlined in our <a href="https://bughunters.google.com/ab
   message at runtime.</li>
 <li><em>Swiftshader</em> is deprecated and only supported for limited test and debug
   environments.</li>
-<li><em>WebNN</em> is not enabled and undergoing security hardening. It is not eligible
-  for the VRP at this time.</li>
+<li><em>WebNN</em> is undergoing security hardening. Issues are only eligible for the VRP
+  if they are reproducible when the compiler utility process and sandboxed
+  LiteRT runtime are enabled (<code>webnn::IsWebNNUnsafe()</code> returns <code>false</code>).</li>
 <li><em>Unsafe Flags</em>. Any flags which show a warning infobar that they present a
   risk to the user are not in scope. These flags are intended for testing and
   debugging only.</li>

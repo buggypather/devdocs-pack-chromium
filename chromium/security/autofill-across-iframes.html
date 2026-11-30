@@ -41,16 +41,14 @@ control <em>candidate</em> only if one of the following is true:</p>
 <li>the policy-controlled feature <a href="https://github.com/explainers-by-googlers/safe-text-input/blob/main/autofill.md"><code>autofill</code></a> is enabled in the <em>candidate</em>&#39;s
 <a href="https://dom.spec.whatwg.org/#concept-node-document">node document</a>.</li>
 </ul>
-<p>Starting in Chrome 153 (October 2026), autofill suggestions will include a
-<a href="https://github.com/explainers-by-googlers/safe-text-input/raw/main/images/warning-autofill.png">warning</a> if they&#39;d fill a field in whose <a href="https://dom.spec.whatwg.org/#concept-node-document">node document</a> <a href="https://github.com/explainers-by-googlers/safe-text-input/blob/main/autofill.md"><code>autofill</code></a> is
-disabled.</p>
-<p>In the long term, the first bullet point (and the warnings) will be removed.</p>
+<p>In the long term, the first bullet point will be removed.</p>
 <p>Note that the above conditions are necessary but not sufficient for Chrome to
 autofill a field. In particular, Chrome does not fill credentials across frames.
 Chrome also avoids autofilling sensitive data, such as credit card numbers,
-across origins.</p>
+across origins (from the perspective of the autofill&#39;s origin; see valid
+cross-origin examples <a href="#the-rationale">below</a>).</p>
 <p>The terminology used above is defined in the <a href="#appendix-terminology">appendix</a>.</p>
-<p>The policy is implemented in <a href="https://source.chromium.org/chromium/chromium/src/+/main:components/autofill/content/browser/form_forest.cc;l=618-623;drc=94fbbc584c5d42f0097a9cb28b355853d2b34658">FormForest::GetRendererFormsOfBrowserForm()</a>.</p>
+<p>The policy is implemented in <a href="https://source.chromium.org/chromium/chromium/src/+/main:components/autofill/core/browser/foundations/autofill_driver_router.cc;l=83-120">AutofillDriverRouter::IsSafeToFill()</a>.</p>
 <h2 id="the-rationale">The rationale</h2>
 <p>The example form above exhibits a common pattern: at the time of writing, about
 20% of the payment forms on the web span multiple origins. Most commonly, the

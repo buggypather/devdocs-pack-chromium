@@ -124,7 +124,13 @@ server&#39;s date. This value is sent along with the date in the next request. I
 the server receives multiple requests with the same ping-freshness, this is a
 signal that a machine&#39;s state has been cloned or reset and that the dates in the
 request are not trustworthy. A new ping-freshness value is written any time a
-new date is written.</p>
+new date is written. A client may also write a new ping-freshness value once the
+current one reaches a maximum age that the client chooses, or when the client
+can&#39;t tell how old the current one is, to limit how long a single value can link
+requests that fail to complete. Since the dates in the request do not change,
+the server may count such a client more than once. Chrome&#39;s
+<a href="https://github.com/chromium/chromium/blob/HEAD/components/activity_reporter/README.md#ping-freshness">activity reporter</a>
+can do this.</p>
 <p>In addition to counting the total population for each application, the Omaha
 protocol counts the active user population for each application. When an
 application is actively used, it signals this to the client, and the client will
@@ -488,8 +494,10 @@ call, the server responded with the date in the <code>response.clock.date</code>
 member. See <a href="#user-counting">User Counting</a>.</li>
 <li><code>ping_freshness</code>: A random 128-bit number, written into the client&#39;s
 storage alongside the next value of rd, and rotated whenever the client
-stores a new value for rd. See <a href="#ping-freshness">Ping Freshess</a>. A value of
-&quot;&quot; (empty string) indicates that no value was available. Default: &quot;&quot;.</li>
+stores a new value for rd, or when the value reaches a client-chosen
+maximum age or the client can&#39;t tell its age. See
+<a href="#user-counting">User Counting</a>. A value of &quot;&quot; (empty string) indicates
+that no value was available. Default: &quot;&quot;.</li>
 </ul>
 <h4 id="data-objects-update-check-request"><code>data</code> Objects (Update Check Request)</h4>
 <p>A data object represents a request for arbitrary specific application-specific

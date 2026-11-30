@@ -802,26 +802,37 @@ callbacks.</p>
   ResolveJavascriptCallback(args[0], base::Value(num_donuts_baked));
 }</pre>
 <h4 id="chromesend">chrome.send()</h4>
-<p>When the JavaScript <code>window</code> object is created, a renderer is checked for <a href="#webui-bindings">WebUI
-bindings</a>.</p>
-<pre data-language="c++">// RenderFrameImpl::DidClearWindowObject():
+<p>When a frame is granted <a href="#webui-bindings">WebUI bindings</a>, a <code>WebUIExtension</code>
+observer is created for the frame and installs bindings when the JavaScript
+<code>window</code> object is cleared:</p>
+<pre data-language="c++">// RenderFrameImpl::AllowBindings():
 if (enabled_bindings_.Has(BindingsPolicyValue::kWebUi) ||
     enabled_bindings_.Has(BindingsPolicyValue::kWebUiHistograms)) {
-  WebUIExtension::Install(frame_, enabled_bindings_);
+  WebUIExtension::CreateIfNeeded(this);
+}
+
+// WebUIExtension::DidClearWindowObject():
+v8::Local&lt;v8::Object&gt; chrome = GetOrCreateChromeObject(isolate, context);
+BindingsPolicySet bindings = render_frame()-&gt;GetEnabledBindings();
+if (bindings.Has(BindingsPolicyValue::kWebUi)) {
+  InstallDefaultWebUIExtension(isolate, context, chrome);
 }</pre>
 <p>If the bindings exist, a global <code>chrome.send()</code> function is exposed to the
 renderer:</p>
-<pre data-language="c++">// WebUIExtension::Install():
-v8::Local&lt;v8::Object&gt; chrome = GetOrCreateChromeObject(isolate, context);
-chrome-&gt;Set(gin::StringToSymbol(isolate, &quot;send&quot;),
-            gin::CreateFunctionTemplate(
-                isolate,
-                base::BindRepeating(&amp;WebUIExtension::Send))-&gt;GetFunction());</pre>
+<pre data-language="c++">// WebUIExtension::InstallDefaultWebUIExtension():
+chrome
+    -&gt;Set(context, gin::StringToSymbol(isolate, &quot;send&quot;),
+          gin::CreateFunctionTemplate(
+              isolate, base::BindRepeating(&amp;WebUIExtension::Send,
+                                           weak_ptr_factory_.GetWeakPtr()))
+              -&gt;GetFunction(context)
+              .ToLocalChecked())
+    .Check();</pre>
 <p>The <code>chrome.send()</code> method takes a message name and argument list.</p>
 <pre data-language="js">chrome.send('messageName', [arg1, arg2, ...]);</pre>
 <p>The message name and argument list are sent via the
 <code>content.mojom.WebUIHost.Send</code> Mojo method from the renderer to the browser.</p>
-<pre data-language="c++">// In the renderer (WebUIExtensionData::SendMessage()):
+<pre data-language="c++">// In the renderer (WebUIExtension::Send()):
 remote_-&gt;Send(message, std::move(args));</pre>
 <pre data-language="c++">// In the browser (WebUIImpl::Send()):
 ProcessWebUIMessage(source_url, message, std::move(args));</pre>

@@ -32,6 +32,18 @@ Supported values are:</p>
 </ul>
 <p>Also, consider using <code>-v</code> to get browser logs.
 It can be provided multiple times to increase verbosity.</p>
+<p>To run the WebSocket WPTs with WebSocket over HTTP/3 enabled, use the dedicated
+headless-shell configuration:</p>
+<pre data-language="bash">third_party/blink/tools/run_wpt_tests.py --target=Default \
+  --product=headless_shell --enable-websocket-h3 \
+  --flag-specific=websocket-h3 external/wpt/websockets</pre>
+<p>The <code>--enable-websocket-h3</code> option starts the paired HTTPS/TCP and HTTP/3/UDP
+servers on port 11001 and includes H3 variants; the flag-specific configuration
+enables the <code>EnableWebsocketsOverHttp3</code> feature. It also supplies
+<code>--origin-to-force-quic-on=web-platform.test:0</code> to work around QUIC
+certificate verification. Port 0 is a non-serving sentinel so it does not
+force the test origin onto QUIC. Ordinary <code>run_wpt_tests.py</code> runs leave the H3
+server and variants disabled.</p>
 <p><code>run_wpt_tests.py --help</code> shows a full description of <code>run_wpt_tests.py</code>&#39;s CLI,
 which resembles that of <code>run_web_tests.py</code>.</p>
 <h3 id="running-tests-in-cqci">Running Tests in CQ/CI</h3>
@@ -105,10 +117,10 @@ One use case is to record JavaScript bindings used:</p>
 <li><p>Locate trace files written to
 <code>//out/$target/layout-test-results/**/*-trace.json</code>.
 They&#39;re also downloadable from the <a href="web_tests_addressing_flake#Understanding-builder-results">results viewer</a>:
-  <img src="https://raw.githubusercontent.com/chromium/chromium/cdcb360a84d925cbfc198b83eac479b54923bf62/docs/testing/images/wpt_results_viewer_trace.png" alt="Trace link in results viewer"></p>
+  <img src="https://raw.githubusercontent.com/chromium/chromium/18e25a0639a05d3a8a1ee791a8fa7d5038823a24/docs/testing/images/wpt_results_viewer_trace.png" alt="Trace link in results viewer"></p>
 </li>
 <li><p>Open the desired trace files <a href="https://ui.perfetto.dev/">in Perfetto</a>:
-  <img src="https://raw.githubusercontent.com/chromium/chromium/cdcb360a84d925cbfc198b83eac479b54923bf62/docs/testing/images/wpt_bindings_trace.png" alt="WPT trace opened in Perfetto"></p>
+  <img src="https://raw.githubusercontent.com/chromium/chromium/18e25a0639a05d3a8a1ee791a8fa7d5038823a24/docs/testing/images/wpt_bindings_trace.png" alt="WPT trace opened in Perfetto"></p>
 </li>
 </ol>
 <h3 id="text-based-debuggers">Text-Based Debuggers</h3>
