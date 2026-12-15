@@ -1,5 +1,7 @@
 <h1>GN Missing Dependencies</h1>
 <p>This document outlines how to investigate and resolve GN missing dependencies, which cause intermittent build failures. These errors are highly flaky—typically only manifesting on highly parallelized builds.</p>
+<p>If a builder&#39;s <code>check generated headers after compile</code> step failed, see
+<a href="#gn-check-errors">gn check Errors</a>.</p>
 <h2 id="the-symptoms">The Symptoms</h2>
 <p><strong>The Failure:</strong> If a target starts compiling before its unlisted dependency finishes generating, the build fails with an error like this:</p>
 <pre>[22664/70808] CXX obj/components/bar/baz.o
@@ -30,8 +32,57 @@ Build only the target containing the failing source file (from the error message
 <p><strong>Example Output:</strong></p>
 <pre>Suggestion: Add deps = [ &quot;//components/foo:foo_features&quot; ] to :baz (defined at //components/bar/BUILD.gn:10)</pre>
 <p>Apply the suggestion to the corresponding <code>BUILD.gn</code> file.</p>
+<h2 id="gn-check-errors">gn check Errors</h2>
+<p><code>gn gen --check</code> already checks the includes of handwritten files before
+compile. Builders with the <code>check generated headers after compile</code> step also
+run <code>gn check --check-generated</code> on the compiled targets and their transitive
+deps, which checks the includes of generated files that exist in the build
+directory (under <code>//out/&lt;dir&gt;/gen/</code>).</p>
+<p>A generated file includes a header that its target does not depend on:</p>
+<pre>ERROR at //out/Default/gen/components/bar/baz_features.h:1:11: Include not allowed.
+#include &quot;components/foo/foo_features.h&quot;
+          ^----------------------------
+It is not in any dependency of
+  //components/bar:baz_features
+The include file is in the target(s):
+  //components/foo:foo_features
+which should somehow be reachable.
+This might be a false alarm if you are using conditional include. See &quot;gn help nogncheck&quot;.
+Suggestion: Add public_deps = [ &quot;//components/foo:foo_features&quot; ] to :baz_features (defined at //components/bar/BUILD.gn:3)
+  (`gn edit &quot;add public_deps //components/foo:foo_features&quot; //components/bar:baz_features`)
+
+To automatically apply suggestions, add --fix.</pre>
+<p>The header is reachable only through a private dependency:</p>
+<pre>ERROR at //out/Default/gen/components/bar/baz_gen.cc:1:11: Can't include this header from here.
+#include &quot;components/foo/foo_features.h&quot;
+          ^----------------------------
+The target:
+  //components/bar:baz_gen
+is including a file from the target:
+  //components/foo:foo_features
+...
+Dependency chain (there may also be others):
+  //components/bar:baz_gen --&gt;
+  //components/mid:mid --[private]--&gt;
+  //components/foo:foo_features
+
+Suggestion: Add deps = [ &quot;//components/foo:foo_features&quot; ] to :baz_gen (defined at //components/bar/BUILD.gn:34)</pre>
+<p>To fix it, add the dependency from the <code>Suggestion:</code> line, or <code>--fix</code> to let GN
+add it. GN suggests <code>public_deps</code> when the including file is a public header,
+so that targets including it can also include its headers. For the second
+error, making the intermediate target&#39;s dependency public
+(<code>//components/mid:mid</code> here) also works.</p>
+<p><code>mojom()</code> targets accept only mojom targets in <code>deps</code> and <code>public_deps</code>. When a
+<code>.mojom.h</code> includes a non-mojom header from a typemap&#39;s <code>traits_headers</code>, add
+the dependency to that typemap&#39;s <code>traits_public_deps</code> instead. Re-run
+<code>gn check</code> after <code>--fix</code> to confirm that the edit took effect.</p>
+<p>To reproduce it locally, build the generated file by its path in the build
+directory, then run <code>gn check</code> on its target:</p>
+<pre data-language="bash">autoninja -C out/Default gen/components/bar/baz_features.h
+gn check out/Default //components/bar:baz_features --check-generated</pre>
 <h2 id="verification">Verification</h2>
-<p>Re-run the reproduction steps to verify the fix. The build should now succeed.</p>
+<p>Re-run the reproduction steps to verify the fix. The build, or <code>gn check</code>,
+should now succeed.</p>
 <div class="_attribution">
   <p class="_attribution-p">
     &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>

@@ -39,6 +39,13 @@ Only specify the <code>compress</code> attribute to override the default (for ex
 <p>Compressed resources are uncompressed at a fairly low layer within
 ResourceBundle, and WebUI authors typically do not need to do anything special
 to serve those files to the UI.</p>
+<h2 id="preloading-and-prewarming">Preloading and Prewarming</h2>
+<p>Bundling and compression reduce transfer and parse costs once a WebUI loads, but
+non-tab browser UIs (such as bubbles, side panels, and toolbar panels) often
+need near-instant first paint. See
+<a href="preloading_web_uis">Preloading and Prewarming WebUIs</a> for how to opt into
+<code>WebUIContentsPreloadManager</code>, choose between preloading, prewarming, and pool
+patterns, and handle profile/browser-window lifecycle edge cases.</p>
 <div class="_attribution">
   <p class="_attribution-p">
     &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>

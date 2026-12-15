@@ -1,0 +1,191 @@
+<h1>Optimizing Protobuf Binary Size</h1>
+<p>Read first: <a href="binary_size_explainer">binary_size_explainer.md</a>,
+<a href="optimization_advice">optimization_advice.md</a></p>
+<h2 id="why-protobufs-cost-so-much-binary-size">Why Protobufs Cost So Much Binary Size</h2>
+<p>Unreferenced <em>top-level</em> messages are usually stripped by the linker
+(<code>--gc-sections</code>). However, <strong>any field or submessage reachable from a linked
+parent message cannot be dead-stripped by the linker</strong>, even if Chromium never
+calls its getters or setters, because the parent message&#39;s parsing and
+serialization tables reference it unconditionally.</p>
+<h2 id="reducing-protobuf-binary-size">Reducing Protobuf Binary Size</h2>
+<ul>
+<li><strong>Always use <code>LITE_RUNTIME</code>:</strong> Every <code>.proto</code> shipped in Chrome must set
+<code>option optimize_for = LITE_RUNTIME;</code> (or <code>cc_generator_options = &quot;lite&quot;</code> in
+<a href="https://chromium.googlesource.com/chromium/src/+/main/third_party/protobuf/proto_library.gni"><code>proto_library.gni</code></a> for uneditable third-party protos).</li>
+<li><strong>Break up cross-platform and test-only protos:</strong> A single top-level
+aggregator message with dozens of feature-specific or platform-specific
+submessages forces the linker to retain every submessage. Fixes include:<ul>
+<li>Guarding platform-specific C++ proto usages and <code>BUILD.gn</code> deps behind
+<code>#if BUILDFLAG(...)</code> / <code>if (is_...)</code> when no shared hub message anchors
+them.</li>
+<li>Generating platform-specific <code>.proto</code> subsets at build time (see
+<a href="https://chromium.googlesource.com/chromium/src/+/main/components/policy/proto/README.md"><code>//components/policy/proto/README.md</code></a> for how
+<code>cloud_policy.proto</code> filters policies per target platform while preserving
+wire equivalence).</li>
+<li>Splitting test-only messages out of production registry protos.</li>
+</ul>
+</li>
+<li><strong>Avoid <code>Enum_Name()</code> in production code:</strong> Prefer logging
+<code>static_cast&lt;int&gt;(val)</code> in production builds.</li>
+<li><strong>Disable UTF-8 field-name tables where safe:</strong> <code>proto3</code> validates UTF-8 on
+every <code>string</code> field and embeds field names. Migrating <code>proto3</code> files to
+<code>edition = &quot;2023&quot;</code> with <code>option features.utf8_validation = NONE;</code> drops the
+per-field name tables.</li>
+<li><strong>Audit <code>proto_extras</code> targets:</strong> <a href="https://chromium.googlesource.com/chromium/src/+/main/components/proto_extras"><code>proto_extras</code></a> generates
+<code>ToValue()</code> serialization code for every field in a <code>.proto</code> file to support
+WebUI debug pages (like <code>chrome://safe-browsing</code>). Avoid adding <code>proto_extras</code>
+to large protos unless needed, and set <code>omit_stream_operators</code> /
+<code>omit_equality</code> or restrict dependencies so unused targets aren&#39;t linked.</li>
+<li><strong>Use <code>protozero_library</code> for write-only streaming:</strong> For strictly write-only,
+append-only serialization (such as Perfetto tracing in
+<a href="https://chromium.googlesource.com/chromium/src/+/main/base/tracing/protos/BUILD.gn"><code>//base/tracing/protos/BUILD.gn</code></a>), <code>protozero_library</code>
+generates lightweight zero-copy writers with no parsing, lifecycle, or
+default-instance codegen overhead.</li>
+<li><strong>Prune unused fields and submessages:</strong> Only when safety is easy to verify
+(such as strictly write-only messages); see <a href="#Proto-Pruning">Proto Pruning</a>.</li>
+</ul>
+<h2 id="proto-pruning">Proto Pruning</h2>
+<p><strong>Proto pruning</strong> is removing fields, nested submessages, or unreferenced
+messages from a <code>.proto</code> file when Chromium never reads or writes them, while
+preserving wire compatibility by declaring removed tag numbers and field names
+as <code>reserved</code>:</p>
+<pre data-language="protobuf">message ExampleRequest {
+  optional string active_field = 1;
+
+  // Removed unused/deprecated fields; keep tags and names reserved so they
+  // cannot be reused incompatibly in future edits.
+  reserved 2, 3;
+  reserved &quot;obsolete_field&quot;, &quot;server_only_metadata&quot;;
+}</pre>
+<p><code>reserved</code> declarations are checked at compile time by <code>protoc</code> and add <strong>zero
+bytes</strong> to <code>LITE_RUNTIME</code> C++ codegen.</p>
+<p>Removing an entire unused <strong>submessage</strong> (and the field referencing it) saves
+disproportionately more binary size than removing a few scalar fields, because
+it eliminates the submessage&#39;s entire generated C++ class, parse tables,
+globals, lifecycle methods, and name string literals.</p>
+<h3 id="when-to-use-proto-pruning">When to Use Proto Pruning</h3>
+<p><strong>Only prune a <code>.proto</code> file when it is easy to validate—and keep valid over
+time—that removing the fields is safe.</strong> Good candidates are:</p>
+<ul>
+<li><strong>Strictly write-only messages:</strong> Protos constructed in a small,
+self-contained set of Chromium files, serialized once (e.g. client telemetry
+pings, Safe Browsing reports, feedback uploads, attestation payloads), and
+<strong>never parsed</strong> by Chromium. Omitting an unpopulated field or submessage from
+a write-only <code>.proto</code> file produces <strong>byte-for-byte identical</strong> wire output to
+leaving it unset (as long as removed tags/names are <code>reserved</code> and no <code>proto2</code>
+<code>required</code> field still expected by a receiver is removed).</li>
+<li><strong>Dead fields from removed or unshipped features in Chromium-owned protos:</strong>
+Fields or submessages belonging to a feature that has been deleted or never
+launched, where no live producer or consumer populates them.</li>
+</ul>
+<h3 id="why-pruning-is-a-bad-idea-otherwise">Why Pruning is a Bad Idea Otherwise</h3>
+<p>Outside of easily verified cases like write-only messages, hand-pruning <code>.proto</code>
+files is <strong>discouraged</strong>. Message usage is difficult to police as code evolves—a
+message that is only parsed today may later be cached on disk or forwarded—and
+pruning mistakes cause silent data loss, corruption, or subtle runtime bugs
+rather than compile errors:</p>
+<h4 id="1-read-modify-write-round-tripped-data-loss-and-corruption">1. Read-Modify-Write (Round-Tripped) Data Loss and Corruption</h4>
+<p>Even though C++ <code>MessageLite</code> preserves unknown fields as raw wire bytes across
+<code>ParseFromString</code> -&gt; <code>SerializeToString</code>, round-tripping a pruned message (such
+as reading from disk/network, mutating or caching, and re-serializing) has four
+severe failure modes:</p>
+<ol>
+<li><strong>Silent <code>oneof</code> overwrite (Critical):</strong>
+<code>_InternalSerialize</code> writes all known fields first and appends
+<code>unknown_fields</code> <strong>at the end</strong>. If <code>b</code> is pruned from
+<code>oneof choice { A a = 1; B b = 2; }</code>, parsing a payload with <code>b</code> stores tag
+<code>2</code> in <code>unknown_fields</code>. Calling <code>set_a(...)</code> cannot know tag <code>2</code> belonged to
+<code>choice</code>, so <code>b</code> is <strong>not</strong> cleared; re-serializing emits tag <code>1</code> (<code>a</code>)
+followed by tag <code>2</code> (<code>b</code>). Because decoders apply &quot;last one wins&quot; for
+<code>oneof</code>, any downstream reader with the full schema <strong>silently overwrites the
+new <code>a</code> with the stale <code>b</code></strong>.</li>
+<li><strong>Explicit stripping, field-by-field copies, or format conversion:</strong>
+Unknown fields are silently lost if code calls
+<code>mutable_unknown_fields()-&gt;clear()</code>, copies known fields one by one into a
+new C++ message instance instead of mutating or copying the parsed object, or
+round-trips the message through JSON, <code>base::Value</code>, or Mojo structs.</li>
+<li><strong>Chrome Sync &quot;zombie data&quot; retention:</strong>
+Sync data types that implement <code>TrimAllSupportedFieldsFromRemoteSpecifics()</code>
+rely on clearing every field known to the client so only genuinely
+future-version fields remain cached for forward compatibility. As documented
+in <a href="https://chromium.googlesource.com/chromium/src/+/main/components/sync/protocol/README.md"><code>//components/sync/protocol/README.md</code></a>, <strong>even deprecated
+fields that are no longer read or written must not be removed</strong> from such
+Sync specifics protos; otherwise, incoming values from older data become
+unknown fields, survive trimming, and get persisted and re-uploaded forever.</li>
+<li><strong>Changed wire byte order (signatures, MACs, hashes, byte equality):</strong>
+Because known fields are serialized in tag-number order while
+<code>unknown_fields</code> are serialized at the end, parsing and re-serializing a
+message containing a pruned tag changes the output byte sequence even if
+nothing was mutated, breaking cryptographic signatures, hashes, or
+byte-equality checks.</li>
+</ol>
+<h4 id="2-read-only-parsing-pitfalls">2. Read-Only Parsing Pitfalls</h4>
+<p>Even when Chromium only parses incoming bytes (e.g. a server response or bundled
+model file) and never re-serializes them—and assuming it never becomes
+round-tripped in the future—pruning fields that a sender still populates can
+misbehave:</p>
+<ul>
+<li><strong>Explicit <code>unknown_fields()</code> rejection:</strong> Some parsers treat any unknown tag
+as an invalid payload (for example, <code>VariationsLayers::ConstructLayer</code> in
+<a href="https://chromium.googlesource.com/chromium/src/+/main/components/variations/variations_layers.cc"><code>variations_layers.cc</code></a> rejects layers when
+<code>!layer_proto.unknown_fields().empty()</code>).</li>
+<li><strong>Runtime heap overhead from large unknown fields:</strong> <code>MessageLite</code> stores
+unknown wire bytes in a heap-allocated <code>std::string</code> inside
+<code>_internal_metadata_</code> (<a href="https://chromium.googlesource.com/chromium/src/+/main/third_party/protobuf/src/google/protobuf/metadata_lite.h"><code>metadata_lite.h</code></a>). If long-lived
+parsed objects frequently carry large blobs in a pruned field, those bytes
+remain allocated in RAM until the message is destroyed.</li>
+<li><strong>Closed enums (<code>proto2</code> or Editions <code>CLOSED</code>):</strong> In <code>proto2</code>, if a sender
+emits an enum value that was pruned from Chromium&#39;s enum definition,
+<code>TcParser</code> routes the value to <code>unknown_fields</code>: <code>has_foo()</code> returns <code>false</code>
+and <code>foo()</code> returns the default value, which callers may not expect. Removing
+an interior value from a contiguous enum (<code>0, 1, 2, 3</code>) also breaks
+<code>TcParser</code>&#39;s compact range check (<code>kEnumRange</code>), anchoring a
+<code>$Enum$_internal_data_</code> validation array and pointer relocation in
+<code>TcParseTable</code>, which can slightly <em>increase</em> binary size.</li>
+</ul>
+<h3 id="checklist-before-pruning-a-proto-file">Checklist Before Pruning a <code>.proto</code> File</h3>
+<ol>
+<li><strong>Reserve both tag numbers and field names:</strong>
+Add <code>reserved &lt;tag&gt;;</code> and <code>reserved &quot;&lt;field_name&gt;&quot;;</code> (or unquoted
+<code>reserved &lt;field_name&gt;;</code> in Editions) to the exact enclosing message for
+every removed field. Never renumber existing tags.</li>
+<li><strong>Search for non-obvious consumers across all platforms and languages:</strong><ul>
+<li><strong>Build-time generated C++:</strong> Some protos have zero hand-written C++
+callers because generated code accesses them (e.g. <code>cloud_policy.proto</code>
+fields accessed by generated <code>policy_constants.cc</code>, or <code>proto_extras</code>
+generating <code>.to_value.cc</code> / <code>.equal.cc</code> / <code>.ostream.cc</code>).</li>
+<li><strong>Dynamic tag-number reflection:</strong> On-device model execution in
+<a href="https://chromium.googlesource.com/chromium/src/+/main/components/optimization_guide/tools/gen_on_device_proto_descriptors.py"><code>gen_on_device_proto_descriptors.py</code></a> and
+<code>feature_proto_registry.proto</code> reads and writes proto fields dynamically
+by numeric tag without calling generated C++ accessors.</li>
+<li><strong>Other languages and build configs:</strong> Check <code>proto_java_library</code>
+(camelCase Java getters/builders), <code>generate_py_runtime</code> (Python tests and
+scripts), JS/TS, Rust (e.g. <code>//third_party/cloud_authenticator</code>), and
+platform-specific code (<code>is_chromeos</code>, <code>is_ios</code>, <code>is_win</code>, <code>is_mac</code>).</li>
+<li><strong>Text-format protos and fuzzers:</strong> Unlike binary wire parsing,
+<code>TextFormat</code> parsing and <code>.textproto</code> test/fuzzer inputs
+(<code>fuzzable_proto_library</code>) fail if a referenced field name is removed.</li>
+</ul>
+</li>
+<li><strong>Check proto ownership and upstream sync:</strong><ul>
+<li><strong>Chromium-owned protos:</strong> Can be edited directly in Chromium (if mirrored
+to a server repo, coordinate or verify that reserving tags keeps schemas
+compatible).</li>
+<li><strong>Synced / exported protos:</strong> Many <code>.proto</code> files (e.g. under
+<code>//third_party/metrics_proto</code>, <code>//third_party/omnibox_proto</code>,
+<code>//third_party/lens_server_proto</code>, or <code>synced/</code> directories) carry <code>DO NOT EDIT</code> headers and are periodically exported from server repositories.
+Manual edits in Chromium will be overwritten on the next roll unless done
+upstream or stripped automatically in the export pipeline.</li>
+<li><strong>Third-party OSS protos:</strong> Check <code>README.chromium</code>. If local pruning is
+warranted (e.g. stripping training-only messages from an inference-only
+library), maintain a patch file in the library&#39;s <code>patches/</code> directory so
+rolls re-apply it cleanly.</li>
+</ul>
+</li>
+</ol>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/binary_size/protobufs.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/binary_size/protobufs.md</a>
+  </p>
+</div>

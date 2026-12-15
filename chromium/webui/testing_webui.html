@@ -36,7 +36,30 @@ registered with the production Web UI&#39;s data source. This can be done manual
 or (most commonly) can be done by calling <code>SetupWebUIDataSource()</code>. If using
 the test loader is not feasible for a given test - for example, test relies on
 loading a specific URL such that loading <code>chrome://foo-bar/test_loader.html</code>
-would break the test - see <a href="#unusual-test-setups">Unusual Test Setups</a></p>
+would break the test - see <a href="#unusual-test-setups">Unusual Test Setups</a>.</p>
+<h2 id="unit-testing-principles">Unit Testing Principles</h2>
+<p>Every WebUI custom element (including top-level &quot;app&quot; elements), mixin, and
+non-proxy data class should have a dedicated unit test:</p>
+<ul>
+<li>Component: <code>my_custom_control.ts</code> → <code>my_custom_control_test.ts</code></li>
+<li>Mixin: <code>my_cool_mixin.ts</code> → <code>my_cool_mixin_test.ts</code></li>
+<li>Data class: <code>my_data_store.ts</code> → <code>my_data_store_test.ts</code></li>
+</ul>
+<p>Because all WebUI tests run using Mocha inside <code>browser_tests</code> or
+<code>interactive_ui_tests</code>, the distinction between unit and integration tests is
+based on scope:</p>
+<ul>
+<li><strong>Unit tests</strong> isolate and verify a single custom element, mixin, or data
+class in a clean DOM.</li>
+<li><strong>Integration-style tests</strong> load most or all of a WebUI&#39;s DOM and test many
+elements together.</li>
+</ul>
+<p>Use integration-style tests only <strong>in addition</strong> to dedicated unit tests, never
+as a replacement. If most features seem to require integration-style tests, the
+UI likely needs better componentization. Isolated unit tests are easier to
+review, less likely to flake from unrelated elements firing events, and less
+likely to hide bugs by subtly relying on ancestor elements.</p>
+<h2 id="setting-up-webui-tests">Setting Up WebUI Tests</h2>
 <h3 id="adding-the-browsertest">Adding the BrowserTest</h3>
 <p>UIs should add a <code>.cc</code> file with the definition of their BrowserTest class in
 <code>chrome/test/data/webui/my_webui_dir_name</code>. The directory structure
@@ -93,12 +116,12 @@ IN_PROC_BROWSER_TEST_F(FooBarSearchBoxTest, SearchNonEmpty) {
 }
 
 IN_PROC_BROWSER_TEST_F(FooBarSearchBoxTest, SearchEmpty) {
-  RunTestCase(&quot;SearchEmpty&quot;);
+  RunTestSuite(&quot;SearchEmpty&quot;);
 }
 
 // This class defines a convenience method to run one Mocha test from the
 // FooBarChildDialogTest suite at a time.
-class FooBarChildDialogTest: public FooBarBrowserTest
+class FooBarChildDialogTest : public FooBarBrowserTest {
  protected:
   void RunTestCase(const std::string&amp; testCase) {
     FooBarBrowserTest::RunTest(
@@ -147,8 +170,8 @@ suite('SearchNonEmpty', function() {
     // More setup goes here
   });
 
-  test('search abc', async function () {
-    const search = searchBox.shadowRoot!.querySelector('input');
+  test('search abc', async function() {
+    const search = searchBox.shadowRoot.querySelector('input');
     assertTrue(!!search);
     search.value = 'abc';
     await eventToPromise('search-change', searchBox);
@@ -156,7 +179,7 @@ suite('SearchNonEmpty', function() {
     // Do some assertions
   });
 
-  test('search def', async function () =&gt; {
+  test('search def', async function() {
     // etc
   });
 });
@@ -166,14 +189,14 @@ suite('SearchEmpty', function() {
 
   setup(function() {
     document.body.innerHTML = window.trustedTypes!.emptyHTML;
-    const searchBox = document.createElement('foo-bar-search-box');
+    searchBox = document.createElement('foo-bar-search-box');
     document.body.appendChild(searchBox);
 
     // Different setup goes here
   });
 
-  test('search abc when empty', async() {
-    const search = searchBox.shadowRoot!.querySelector('input');
+  test('search abc when empty', async function() {
+    const search = searchBox.shadowRoot.querySelector('input');
     assertTrue(!!search);
     search.value = 'abc';
     await eventToPromise('search-change', searchBox);
@@ -198,12 +221,14 @@ build_webui_tests(&quot;build&quot;) {
     &quot;search_box_test.ts&quot;,
   ]
 
-  # Path mapping the WebUI host URL to the path where the WebUI's compiled
-  # TypeScript files are placed by the TS compiler.
+  # For bundled (optimize = true) UIs, map only the top-level barrel file(s)
+  # so non-barrel imports fail at build time:
   ts_path_mappings =
-      [ &quot;chrome://foo-bar/*|&quot; +
-        rebase_path(&quot;$root_gen_dir/chrome/browser/resources/foo_bar/tsc/*&quot;,
+      [ &quot;chrome://foo-bar/foo_bar.js|&quot; +
+        rebase_path(&quot;$root_gen_dir/chrome/browser/resources/foo_bar/tsc/foo_bar.d.ts&quot;,
                     target_gen_dir) ]
+  # (For unbundled UIs, a wildcard mapping such as &quot;chrome://foo-bar/*|&quot; -&gt;
+  # &quot;$root_gen_dir/.../tsc/*&quot; can be used instead.)
   ts_deps = [
     &quot;//chrome/browser/resources/foo_bar:build_ts&quot;,
   ]
@@ -290,7 +315,7 @@ WebContents instance. These cases are accommodated by additional methods in
 other browser tests. You may filter tests by class or test name (the arguments
 to <code>IN_PROC_BROWSER_TEST_F</code>) via <code>--gtest_filter</code>:</p>
 <pre data-language="sh">autoninja -C out/Release browser_tests
-./out/Release/browser_tests --gtest_filter=FooBarSearchBoxTest.Empty</pre>
+./out/Release/browser_tests --gtest_filter=FooBarSearchBoxTest.SearchEmpty</pre>
 <h3 id="debugging-tests">Debugging tests</h3>
 <p>You can run a subset of the Mocha test cases, by using <code>test.only()</code> instead of
 <code>test()</code>. For example:</p>
@@ -376,7 +401,7 @@ test('LogsBookmarkCountMetric', logsBookmarkCountMetricTest);
 <p>Disabling a C++ GTest suite using the <code>DISABLED_</code> prefix is discouraged. There
 are often dozens of individual test cases under a single C++ GTest suite.
 Disabling the whole suite when a single test is failing results in decreased
-test coverage and a higher change that regressions could be introduced.</p>
+test coverage and a higher chance that regressions could be introduced.</p>
 <p>Disabling a Mocha test for a specific bot configuration (e.g. MSAN or ASAN)
 isn&#39;t supported. If you encounter a failure, weigh the benefits of disabling
 all tests for that bot configuration versus a specific test for all
@@ -397,21 +422,136 @@ C++ level is truly necessary (e.g., the entire test suite is flaky or failing).<
 <h3 id="reporting-webui-test-results-to-luci">Reporting WebUI test results to LUCI</h3>
 <p>WebUI test results are automatically reported to LUCI. No special handling is
 required of WebUI test authors.</p>
-<p>A single GTest typically reports a single test result. A <a href="https://chromium-review.googlesource.com/c/chromium/src/+/6358478">new test reporting
-mechanism was
-added</a> to
-support reporting multiple results from a single GTest. Using this mechanism,
-each Mocha JS test can have its own entry in LUCI (see screenshot). The
-integration is accomplished by calling base::AddSubTestResult in
-WebUIMochaBrowserTest.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/18e25a0639a05d3a8a1ee791a8fa7d5038823a24/docs/webui/images/luci_webui_js_test_results.png" alt="screenshot of WebUI JS test results in LUCI UI"></p>
-<h3 id="common-errors">Common errors</h3>
-<p>Tests that rely on focus, blur, or other input-related events need to be added
-to the interactive_ui_tests build target rather than the browser_tests target.
-browser_tests are run in parallel, and the window running the test will
+<p>A single GTest typically reports a single test result. <code>WebUIMochaBrowserTest</code>
+uses <code>base::AddSubTestResult</code> to report each Mocha JS test as its own entry in
+LUCI (see screenshot).</p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/c30bd2f059ca273e644b0e915dbf8c5b38e1720a/docs/webui/images/luci_webui_js_test_results.png" alt="screenshot of WebUI JS test results in LUCI UI"></p>
+<h2 id="best-practices-for-webui-unit-tests">Best Practices for WebUI Unit Tests</h2>
+<h3 id="run-every-test-in-a-clean-dom">Run every test in a clean DOM</h3>
+<p>Clear <code>document.body</code> and append a fresh element instance in <code>setup()</code> so state
+cannot leak between tests:</p>
+<pre data-language="ts">setup(function() {
+  document.body.innerHTML = window.trustedTypes!.emptyHTML;
+  myTestElement = document.createElement('my-test-component');
+  document.body.appendChild(myTestElement);
+});</pre>
+<p>You can also use a <code>createTestElement()</code> helper when properties or
+<code>loadTimeData</code> must be configured before appending (or to share setup across
+suites in the same file), though <code>setup()</code> is simpler when it suffices because
+you don&#39;t need to remember to call it in every test. Never use <code>suiteSetup()</code>
+to clear the DOM or create the element—it only runs once per suite, not between
+tests.</p>
+<h3 id="stub-out-all-backend-interactions">Stub out all backend interactions</h3>
+<p>Stub every proxy and backend API the element interacts with so tests never hit
+the real backend (which makes tests slow, flaky, and prone to timeouts or side
+effects like opening new windows):</p>
+<ul>
+<li><strong>Mojo proxies:</strong> Use <code>browserProxyFactory.createForTest()</code> with
+<code>TestBrowserProxy</code> / <code>TestMock</code>, and register it with <code>setInstance()</code>.</li>
+<li><strong>Other proxies:</strong> Call <code>setInstance()</code> with a <code>TestBrowserProxy</code> stub.</li>
+<li><strong>Verify calls:</strong> Assert that the backend is invoked when expected with the
+expected arguments using <code>whenCalled()</code> and <code>getCallCount()</code>.</li>
+</ul>
+<pre data-language="ts">openWindowProxy = new TestOpenWindowProxy();
+OpenWindowProxyImpl.setInstance(openWindowProxy);
+
+testFirstHandler = new TestFirstHandler();
+firstBrowserProxyFactory.setInstance({handler: testFirstHandler});
+
+testSecondHandler = new TestSecondHandler(testData);
+const {instance, remote} =
+    secondBrowserProxyFactory.createForTest(testSecondHandler);
+secondBrowserProxyFactory.setInstance(instance);</pre>
+<h3 id="test-every-public-property-method-user-interaction-and-handled-event">Test every public property, method, user interaction, and handled event</h3>
+<ul>
+<li><strong>Public API:</strong> Set every public property (in TypeScript, anything not marked
+<code>private</code> or <code>protected</code>) to non-default values and test each branch; invoke
+every public method.</li>
+<li><strong>User interactions:</strong> Simulate interactions the element handles directly
+(e.g. <code>click()</code>, <code>keyDownOn()</code>, input changes).</li>
+<li><strong>Events:</strong> Fire test events for all events the element directly handles
+(window events, child custom events, Mojo callback router calls, or
+<code>WebUIListener</code> callbacks).</li>
+</ul>
+<h3 id="validate-using-fired-events-proxy-calls-and-dom-changes-before--after">Validate using fired events, proxy calls, and DOM changes (before &amp; after)</h3>
+<p>Assert the initial state <em>before</em> triggering an action to prove the interaction
+caused the change, then verify the outcome:</p>
+<pre data-language="ts">// Fired events
+const whenChanged = eventToPromise('value-changed', el);
+el.$.saveButton.click();
+const event = await whenChanged;
+assertEquals('new-value', event.detail.value);
+
+// Proxy calls
+testHandler.resetResolver('submitData');
+const whenSubmit = testHandler.whenCalled('submitData');
+el.$.submitButton.click();
+const args = await whenSubmit;
+assertEquals('expected', args);
+
+// DOM changes (before &amp; after)
+assertFalse(isVisible(el.$.expandableContent));
+el.$.showButton.click();
+await microtasksFinished();
+assertTrue(isVisible(el.$.expandableContent));</pre>
+<h3 id="wait-for-lit-render-cycles-with-microtasksfinished">Wait for Lit render cycles with <code>microtasksFinished()</code></h3>
+<p>Use <code>await microtasksFinished()</code> (from <code>chrome://webui-test/test_util.js</code>) to
+wait for Lit render cycles to complete:</p>
+<ul>
+<li>Avoid <code>await someElement.updateComplete</code> unless using <code>MockTimer</code> (which
+intercepts the <code>setTimeout</code> used by <code>microtasksFinished()</code>).</li>
+<li>Avoid Polymer test utilities like <code>flush()</code> or <code>flushTasks()</code> in tests for
+Lit UIs.</li>
+</ul>
+<h2 id="common-errors">Common Errors</h2>
+<h3 id="focus-tests-browser_tests-vs-interactive_ui_tests">Focus tests (<code>browser_tests</code> vs. <code>interactive_ui_tests</code>)</h3>
+<p>Tests that rely on focus, blur, or other input-related events—or touch
+production logic depending on <code>onFocus</code>, <code>onBlur</code>, or similar events—need to be
+added to the <code>interactive_ui_tests</code> build target rather than <code>browser_tests</code>.
+<code>browser_tests</code> are run in parallel, and the window running the test will
 gain/lose activation at unpredictable times.</p>
-<p>Tests that touch production logic that depends on onFocus, onBlur or similar
-events also needs to be added to interactive_ui_tests</p>
+<p>When an element has both regular browser tests and focus tests that share setup
+or helpers, put them in the same file as separate suites (e.g. <code>FooTest</code> and
+<code>FooFocusTest</code>) rather than duplicating code or dumping helpers into a
+<code>test_util.ts</code> file. In the <code>.cc</code> test files, use <code>runMochaSuite()</code> rather than
+<code>mocha.run()</code>, since <code>mocha.run()</code> runs all suites in the file.</p>
+<h3 id="leaving-stale-elements-in-the-dom">Leaving stale elements in the DOM</h3>
+<p>This happens when tests skip clearing <code>document.body</code> in <code>setup()</code>, clear the
+DOM only in <code>suiteSetup()</code>, create extra elements inside individual tests
+without cleaning them up, or query an existing app element left in the DOM.
+Leaving stale elements behind results in multiple copies of an element (or an
+entire app tree) responding to mock events, causing state leaks and
+interference between tests.</p>
+<h3 id="reaching-into-private-apis">Reaching into private APIs</h3>
+<p>Avoid typecasting to access private fields or methods (e.g.
+<code>(myElement as unknown as {privateProp_: string}).privateProp_</code>), and keep
+<code>*ForTesting()</code> hooks rare. Test through the element&#39;s public API and observable
+DOM/event/proxy outputs instead.</p>
+<h3 id="testing-child-responsibilities-from-a-parent-test">Testing child responsibilities from a parent test</h3>
+<p>Reaching through multiple layers of shadow DOM (e.g.
+<code>myElement.$.input.$.input.value = ...</code>) means the parent test is testing the
+child&#39;s internal responsibilities. Test only the parent&#39;s public contract with
+the child (properties and events), and verify internal DOM and events in the
+child&#39;s own unit test, including for <code>cr-</code> elements, which have their own tests:</p>
+<pre data-language="ts">// Parent test: verify parent's contract with child
+myElement.$.input.fire('value-changed', {value: 'Invalid Input!'});
+await microtasksFinished();
+assertTrue(myElement.$.input.invalid);
+
+// Child test: verify child's internal DOM and events
+myTestInput.invalid = true;
+await microtasksFinished();
+assertFalse(myTestInput.$.errorMessage.hidden);</pre>
+<h3 id="masking-or-triggering-flakes-with-extra-waiting">Masking or triggering flakes with extra waiting</h3>
+<ul>
+<li><strong>Wait for events or DOM conditions:</strong> Prefer awaiting the event signaling
+what you&#39;re waiting for followed by a single <code>await microtasksFinished()</code>, or
+use <code>whenCheck()</code> / <code>whenAttributeIs()</code>. Only chain multiple
+<code>microtasksFinished()</code> calls when you can explain why (e.g. a property is set
+in <code>updated()</code>). Never add arbitrary <code>setTimeout()</code> sleeps.</li>
+<li><strong>Don&#39;t wait for long debounces or animations:</strong> Use <code>MockTimer</code> or add a test
+hook to override long production delays so suites don&#39;t time out.</li>
+</ul>
 <div class="_attribution">
   <p class="_attribution-p">
     &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>

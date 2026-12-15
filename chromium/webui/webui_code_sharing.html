@@ -16,7 +16,29 @@
 <p>The following diagram summarizes the correct location for TypeScript/CSS/HTML
 WebUI code that is used by 2 or more WebUIs. Details on how to determine which
 category a specific piece of code belongs to follow.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/18e25a0639a05d3a8a1ee791a8fa7d5038823a24/docs/webui/images/webui_code_sharing.png" alt="WebUI code sharing diagram"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/c30bd2f059ca273e644b0e915dbf8c5b38e1720a/docs/webui/images/webui_code_sharing.png" alt="WebUI code sharing diagram"></p>
+<h2 id="layering"><strong>Layering</strong></h2>
+<p>Shared WebUI code follows a strict dependency direction from lower to higher
+layers:</p>
+<ol>
+<li><strong>Third-party libraries &amp; Mojo (<code>third_party/lit</code>, <code>third_party/polymer</code>,
+<code>mojo/</code>, <code>third_party/d3</code>, etc.):</strong> Must not depend on WebUI toolchain
+internals (<code>chrome://resources</code> implementation, <code>build_webui()</code>, etc.) or
+WebUI shared code.</li>
+<li><strong>Widely shared WebUI code (<code>ui/webui/resources/</code>):</strong> May depend on
+third-party and Mojo layers (with <code>js/</code> staying independent of Lit/Polymer,
+and <code>cr_elements/</code> staying independent of <code>$i18n</code>, <code>chrome.send</code>, Mojo, and
+extension APIs—see below). Must <strong>not</strong> depend on feature-specific code or
+concepts (e.g. <code>chrome/browser/resources/</code> or details of a specific UI).</li>
+<li><strong>Narrowly shared libraries (e.g. <code>chrome/browser/resources/settings_shared/</code>,
+<code>chrome/browser/resources/side_panel/shared/</code>):</strong> May depend on layers 1–2,
+and must <strong>not</strong> depend on the individual WebUIs that consume them (e.g.
+<code>settings_shared</code> must not depend on <code>settings</code>).</li>
+<li><strong>Individual WebUIs (<code>chrome/browser/resources/</code>, <code>components/</code>,
+<code>content/browser/resources/</code>):</strong> Depend on the layers above.</li>
+</ol>
+<p>For build-toolchain layering (<code>build_webui()</code> vs. lower-level rules), see
+<a href="webui_build_configuration#layering">WebUI Build Configuration</a>.</p>
 <h2 id="step-1-determine-whether-the-code-should-be-widely-or-narrowly-shared"><strong>Step 1: Determine whether the code should be widely or narrowly shared.</strong></h2>
 <p><strong>Widely shared code</strong> should be located in <code>ui/webui/resources/</code> and will be
 served from <code>chrome://resources</code> and <code>chrome-untrusted://resources</code> at runtime.

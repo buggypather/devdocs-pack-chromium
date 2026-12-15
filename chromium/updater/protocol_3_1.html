@@ -591,19 +591,16 @@ with, or &quot;&quot; if not applicable.</p>
 <p><code>arch</code> can be a single entry, or multiple entries separated with <code>,</code>.
 Entries prefixed with a <code>-</code> (negative entries) indicate non-compatible
 hosts. Non-prefixed entries indicate compatible guests.</p>
-<p>An application is compatible with the current architecture if:</p>
+<p>An application is not compatible with the current architecture if one of
+the negative entries within <code>arch</code> matches the current host architecture,
+where &quot;x64&quot; matches &quot;x86_64&quot;. Otherwise, it is compatible if:</p>
 <ul>
-<li><code>arch</code> is empty, or</li>
-<li>none of the negative entries within <code>arch</code> match the current host
-architecture exactly, and there are no non-negative entries, or</li>
-<li>one of the non-negative entries within <code>arch</code> matches the current
-architecture, or is compatible with the current architecture (i.e., it is
-a compatible guest for the current host). The latter is determined by
-<code>::IsWow64GuestMachineSupported()</code> on Windows.<ul>
-<li>If <code>::IsWow64GuestMachineSupported()</code> is not available, returns <code>true</code>
-if <code>arch</code> is x86.</li>
-</ul>
-</li>
+<li>there are no non-prefixed entries within <code>arch</code>, or</li>
+<li>one of the non-prefixed entries within <code>arch</code> matches the current
+architecture, or is a compatible guest for the current host. On Windows,
+<code>::IsWow64GuestMachineSupported()</code> determines the compatible guests. If
+that function is not available or fails, only x86 is a compatible
+guest.</li>
 </ul>
 <p>Examples:</p>
 <ul>

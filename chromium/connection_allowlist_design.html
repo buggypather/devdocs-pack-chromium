@@ -23,6 +23,25 @@ across different Chromium layers (network service, browser, renderer).</p>
 applied <strong>restrictively and additively</strong>. A request must satisfy <strong>all</strong>
 applicable security policies to proceed; if any policy blocks the request, the
 request is blocked.</p>
+<h2 id="threat-model">Threat Model</h2>
+<p>Connection Allowlist is designed to mitigate <strong>web-level data exfiltration</strong>
+(for example, untrusted script running in an uncompromised renderer
+process) by restricting the destinations a document or worker can connect to.</p>
+<p>Connection Allowlist is <strong>not</strong> a process-isolated security boundary and does
+<strong>not</strong> defend against a compromised renderer process (see <a href="security/compromised-renderers">Threat Model and
+Defenses Against Compromised Renderers</a>):</p>
+<ul>
+<li>Chromium&#39;s process model (<code>ProcessLock</code> / <code>SiteInfo</code>) isolates renderer
+processes by site/origin and specific isolation properties, <strong>not</strong> by
+<code>Connection-Allowlist</code> response headers. A single renderer process can
+therefore co-host a document or worker with a <code>Connection-Allowlist</code>
+alongside same-site contexts without one (or with a less restrictive
+allowlist).</li>
+<li>A compromised renderer with arbitrary native code execution can bypass a
+restricted document&#39;s allowlist by reusing network capabilities (such as a
+<code>URLLoaderFactory</code>) belonging to a co-hosted unrestricted context, or by
+bypassing Blink-side checks (such as Service Worker fetch interception).</li>
+</ul>
 <h2 id="design">Design</h2>
 <h3 id="network-service-integration">Network service integration</h3>
 <p>The network service is the primary layer where network requests are handled and
@@ -38,8 +57,6 @@ and WebTransport.</li>
 </ul>
 </li>
 <li><strong>Benefits:</strong><ul>
-<li><strong>Defense-in-Depth:</strong> Since enforcement occurs in the Network Service
-process, compromised renderer processes cannot bypass these checks.</li>
 <li><strong>Centralized Enforcement:</strong> The Network Service handles HTTP/HTTPS
 requests, WebSockets, and WebTransport. Enforcing allowlists at this level
 provides a single, uniform point of control across different network
@@ -154,6 +171,11 @@ sent to the network service using the
 <code>NavigationRequest::IsAllowedByConnectionAllowlist</code> function. This function
 enforces allowlist policies during key phases of navigation (such as
 initial request start and handling redirects).</li>
+<li>Enforce WebRTC blocking when disallowed by a document&#39;s Connection
+Allowlist by binding no-op Mojo implementations (<code>NoOpP2PSocketManager</code> in
+<code>BindSocketManager</code> and <code>NoOpMdnsResponder</code> in
+<code>RenderFrameHostImpl::CreateMdnsResponder</code>) instead of the real Network
+Service interfaces.</li>
 </ul>
 </li>
 </ul>
@@ -162,8 +184,11 @@ initial request start and handling redirects).</li>
 <ul>
 <li><strong>Responsibilities:</strong><ul>
 <li>Enforce Connection Allowlists in the renderer process for:<ol>
-<li>WebRTC connections. These checks are also validated in the network
-service to handle compromised renderers.</li>
+<li>WebRTC connections (filtering ICE servers and preventing remote
+candidates). Because Blink does not gate every per-request WebRTC
+networking path, the browser process also enforces this by binding no-op
+<code>P2PSocketManager</code> and <code>MdnsResponder</code> interfaces for disallowed
+documents.</li>
 <li>Requests initiated via <code>fetch()</code> when they will be intercepted by a
 Service Worker. This is done in blink because the renderer directly
 talks to the Service Worker URLLoaderFactory in these cases, not giving

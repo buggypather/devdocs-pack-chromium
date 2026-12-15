@@ -120,7 +120,7 @@ blocked by <code>permitted_paths</code> when the splits live on the <code>/syste
 <p>Use compressed system image stubs (<code>.apk.gz</code> and <code>-Stub.apk</code>) so that Chrome is
 extracted to the <code>/data</code> partition upon boot.</p>
 <h3 id="too-many-splits-break-app-zygote">Too Many Splits Break App Zygote</h3>
-<p>Starting with Android Q / TriChrome, Chrome uses an <a href="https://developer.android.com/reference/android/app/ZygotePreload">Application Zygote</a>. As
+<p>Starting with Android Q, Chrome uses an <a href="https://developer.android.com/reference/android/app/ZygotePreload">Application Zygote</a>. As
 part of initialization, Chrome&#39;s <code>ApplicationInfo</code> object is serialized into a
 fixed size buffer. Each installed split increases the size of the
 <code>ApplicationInfo</code> object, and can push it over the buffer&#39;s limit.</p>
@@ -148,7 +148,7 @@ file that contains all splits merged together (or rather, all splits whose
 <code>AndroidManifest.xml</code> contain <code>&lt;dist:fusing dist:include=&quot;true&quot; /&gt;</code>). We do this
 for simplicity; Android supports apk splits on the system image.</p>
 <p>You can build Chrome&#39;s system <code>.apk</code> via:</p>
-<pre data-language="sh">out/Release/bin/trichrome_chrome_bundle build-bundle-apks --output-apks SystemChrome.apks --build-mode system
+<pre data-language="sh">out/Release/bin/chrome_public_bundle build-bundle-apks --output-apks SystemChrome.apks --build-mode system
 unzip SystemChrome.apks system/system.apk</pre>
 <p>Shipping a single <code>.apk</code> file simplifies distribution, but eliminates all the
 benefits of Isolated Splits.</p>

@@ -23,21 +23,15 @@ package (Eclipse Packages Tab -&gt; Linux 64 bit (link in bottom right)).<ul>
 <li>Tip: The packaged version of eclipse in distros may not work correctly
 with the latest CDT plugin (installed below). Best to get them all from
 the same source.</li>
-<li>Googlers: The version installed on Goobuntu works fine. The UI will be
-much more responsive if you do not install the google3 plug-ins. Just
-uncheck all the boxes at first launch.</li>
 </ul>
 </li>
 <li>Unpack the distribution and edit the eclipse/eclipse.ini to increase the
 heap available to java. For instance:<ul>
 <li>Change <code>-Xms40m</code> to <code>-Xms1024m</code> (minimum heap) and <code>-Xmx256m</code> to
 <code>-Xmx3072m</code> (maximum heap).</li>
-<li>Googlers: Edit <code>~/.eclipse/init.sh</code> to add this:</li>
 </ul>
 </li>
 </ul>
-<pre>export ECLIPSE_MEM_START=&quot;1024M&quot;
-export ECLIPSE_MEM_MAX=&quot;3072M&quot;</pre>
 <p>The large heap size prevents out of memory errors if you include many Chrome
 subprojects that Eclipse is maintaining code indices for.</p>
 <ul>
@@ -129,7 +123,7 @@ to set it up to operate on a subset of the code.</p>
 <li>Include only</li>
 <li>Files, all children (recursive)</li>
 <li>Name matches
-<code>.*\.(c|cc|cpp|h|mm|inl|idl|js|json|css|html|gyp|gypi|grd|grdp|gn|gni|mojom)</code>
+<code>.*\.(c|cc|cpp|h|mm|inl|idl|js|json|css|html|grd|grdp|gn|gni|mojom)</code>
 regular expression</li>
 </ul>
 </li>
@@ -207,16 +201,15 @@ create the source code index before you do a real build.</p>
 <p>Let the C++ indexer run.  It will take a while (10s of minutes).</p>
 <h3 id="optional-building-inside-eclipse">Optional: Building inside Eclipse</h3>
 <p>This allows Eclipse to automatically discover include directories and symbols.
-If you use gold or ninja (both recommended) you&#39;ll need to tell Eclipse about
-your path.</p>
+Eclipse needs to find <code>autoninja</code> from depot_tools on your path.</p>
 <ol>
 <li>echo $PATH from a shell and copy it to the clipboard</li>
 <li>Open Window &gt; Preferences &gt; C/C++ &gt; Build &gt; Environment</li>
-<li>Select &quot;Replace native environment with specified one&quot; (since gold and ninja
-must be at the start of your path)</li>
+<li>Select &quot;Replace native environment with specified one&quot; (since depot_tools
+must be on your path)</li>
 <li>Click &quot;Add...&quot;</li>
 <li>For name, enter <code>PATH</code></li>
-<li>For value, paste in your path with the ninja and gold directories.</li>
+<li>For value, paste in your path, including the depot_tools directory.</li>
 <li>Click &quot;OK&quot;</li>
 </ol>
 <p>To create a Make target:</p>
@@ -226,7 +219,7 @@ must be at the start of your path)</li>
 <li>name the target (e.g. base_unittests)</li>
 <li>Unclick the Build Command: Use builder Settings and type whatever build
 command you would use to build this target (e.g.
-   <code>ninja -C out/Debug base_unittests</code>).</li>
+   <code>autoninja -C out/Debug base_unittests</code>).</li>
 <li>Return to the project properties page a under the C/C++ Build, change the
 Build Location/Build Directory to be /path/to/chromium/src<ol>
 <li>In theory <code>${workspace_loc}</code> should work, but it doesn&#39;t for me.</li>
@@ -241,11 +234,6 @@ Build Location/Build Directory to be /path/to/chromium/src<ol>
 parsed and appear in the Problems View. (Note that sometimes multi-line compiler
 errors only show up partially in the Problems view and you&#39;ll want to look at
 the full error in the Console).</p>
-<p>(Eclipse 3.8 has a bug where the console scrolls too slowly if you&#39;re doing a
-fast build, e.g. with remote execution.  To work around, go to Window &gt;
-Preferences and
-search for &quot;console&quot;.  Under C/C++ console, set &quot;Limit console output&quot; to
-2147483647, the maximum value.)</p>
 <h3 id="optional-multiple-build-targets">Optional: Multiple build targets</h3>
 <p>If you want to build multiple different targets in Eclipse (<code>chrome</code>,
 <code>unit_tests</code>, etc.):</p>

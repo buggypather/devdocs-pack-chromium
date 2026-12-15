@@ -371,8 +371,8 @@ all these headers need to be (transitively) provided by <code>bindings_target</c
 public headers that <code>#include</code> headers from private <code>deps</code>.</p>
 <p>Correct dependencies can expose a dependency cycle when Rust code is added in
 the middle of a C++ target, and this Rust code calls back into the same C++
-target.  For example, <code>//base</code> has such Rust code (it uses <code>cxx</code> rather than
-Crubit, but the dependencies are the same):</p>
+target.  For example, <code>//base</code> has such Rust code (it calls back into C++
+through <code>cxx</code> rather than Crubit, but the dependencies are the same):</p>
 <ul>
 <li><code>logging::InitLogging</code> (in <code>base/logging.cc</code>, in <code>//base</code>) calls the Rust
 function <code>init_rust_logging</code> (in <code>base/logging/rust_logger/lib.rs</code>, in
@@ -385,14 +385,17 @@ function uses <code>logging::LogMessage</code> from <code>base/logging.h</code>.
 <code>//base/logging/rust_logger</code> needs headers from <code>//base</code>, but it can&#39;t
 depend on <code>//base</code>.</li>
 </ul>
+<p><code>//base</code> breaks this cycle with a headers-only target (<code>//base:base_headers</code>;
+see <a href="https://crrev.com/c/8752581">https://crrev.com/c/8752581</a> and the last option below).</p>
 <p><code>cxx</code> doesn&#39;t parse C++ headers when it generates bindings, so missing
 dependencies of <code>cxx</code> bindings can go unnoticed (see
 <code>no_check_generated_targets</code> in <a href="https://chromium.googlesource.com/chromium/src/+/main/.gn"><code>//.gn</code></a>).  Crubit parses the headers,
 so these dependencies have to be declared.  Therefore a migration from <code>cxx</code> to
-Crubit may expose pre-existing dependency problems like the one above.</p>
+Crubit may expose pre-existing dependency problems (e.g. hidden dependency
+cycles like the one above).</p>
 <p>There is no cycle when Rust only calls C++ APIs from lower layers (e.g. when
 Rust code in <code>//content/browser</code> calls APIs from <code>//base</code>).</p>
-<p>There are three ways to fix a dependency cycle:</p>
+<p>There are three options to fix a dependency cycle:</p>
 <ul>
 <li>Restructure the code, so that Rust doesn&#39;t call back into the big target.
 For example, C++ can pass in the data that Rust needs, or pass a callback.</li>

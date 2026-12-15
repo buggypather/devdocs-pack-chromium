@@ -41,23 +41,24 @@ UtilityObjectMac::UtilityObjectMac()
   // ...</pre>
 <p>This moves all of the Objective-C code into an Objective-C++ file at the cost of
 a secondary allocation and indirection on use.</p>
-<h3 id="use-baseappleowned_objch-types">Use <code>/base/apple/owned_objc.h</code> types</h3>
+<h3 id="use-uigfxappleowned_objch-types">Use <code>/ui/gfx/apple/owned_objc.h</code> types</h3>
 <p>It is, unfortunately, a common pattern in Chromium code to use macros and
 typedefs to declare a platform-neutral name for a core platform UI type (e.g.
-<code>ui/gfx/native_ui_types.h</code>’s <code>gfx::NativeView</code>,
-<code>ui/events/platform_event.h</code>’s <code>ui::PlatformEvent</code>) and then for pure C++ code
-to pass those types around. For those cases, where the previous two approaches
-can’t be used, the wrappers in <code>/base/apple/owned_objc.h</code> can be used.</p>
-<h2 id="historical-methods-dangerous-and-banned-do-not-use">Historical methods (dangerous and banned; do not use)</h2>
+<code>ui/gfx/native_ui_types.h</code>’s <code>gfx::NativeView</code>, <code>ui/events/platform_event.h</code>’s
+<code>ui::PlatformEvent</code>) and then for pure C++ code to pass those types around. For
+that case, where the previous approach can’t be used, the wrappers in
+<code>/ui/gfx/apple/owned_objc.h</code> can be used.</p>
+<h2 id="banned-methods">Banned methods</h2>
 <h3 id="banned-double-declaration">Banned: Double-declaration</h3>
-<p>There is a technique, historically used, called double-declaration. An example
-can be seen in
-<a href="https://source.chromium.org/chromium/chromium/src/+/main:ui/gfx/native_ui_types.h">native_ui_types.h</a>:</p>
+<p>There was a technique, called double-declaration, that was historically used.
+For example:</p>
 <pre data-language="objectivec">#ifdef __OBJC__
 @class NSImage;
 #else
 class NSImage;
-#endif  // __OBJC__</pre>
+#endif  // __OBJC__
+
+// ... with the NSImage type used in functions, struct members, etc.</pre>
 <p>With this double-declaration, these types can be used from both C++ and
 Objective-C. However, the price that is paid is that this is a violation of the
 <a href="https://en.wikipedia.org/wiki/One_Definition_Rule">ODR</a>.</p>
@@ -65,20 +66,24 @@ Objective-C. However, the price that is paid is that this is a violation of the
 pointer to a type declared this way will be treated by C++ as a raw pointer
 while simultaneously being treated by Objective-C as a smart pointer with
 retain/release semantics.</p>
-<p>Because of Chromium’s history as a non-ARC app, the approach of using
-double-declarations was found to be more acceptable of a tradeoff than it is
-nowadays, so there is some double-declaration. There is a
-<a href="https://crbug.com/40264240">bug</a> tracking this effort of removal; if you find
-an opportunity to remove an instance of double-declaration, please take it.</p>
-<h3 id="banned-inclusion-of-objcobjch">Banned: Inclusion of <code>&lt;objc/objc.h&gt;</code></h3>
-<p>Do not include <code>&lt;objc/objc.h&gt;</code>. It has all the pitfalls of double-declaration
-for the <code>id</code> type (note that even though it defines <code>id</code> as <code>struct objc_object*</code>, the Objective-C compiler does not see them as equivalent), but
-has the additional pitfall of defining away the ARC ownership annotations if not
-compiling with Objective-C ARC. The inclusion of it is therefore banned, as it
-causes conflicts if included in header files, and while C++ implementation files
-should not be involving themselves with Objective-C types anyway, Objective-C
-implementation files implicitly have it included through their inclusion of
-framework headers.</p>
+<p>This is a banned practice. Do not introduce any usage of this technique.</p>
+<h3 id="banned-inclusion-of-objc">Banned: Inclusion of <code>&lt;objc/*&gt;</code></h3>
+<p>Do not include <code>&lt;objc/objc.h&gt;</code> or any other file in <code>&lt;objc/*&gt;</code> for the purpose
+of getting an <code>id</code> type in a header file that needs to be included by both C++
+and Objective-C code.</p>
+<p>Not only does this not avoid any of the pitfalls of the double-declaration
+technique, it adds several.</p>
+<p>First, the <code>id</code> type you get isn’t actually seen as equivalent by the
+Objective-C compiler to the “real” <code>id</code> type, even though it is “correctly”
+defined.</p>
+<p>Second, if the file is compiled with Objective-C ARC disabled, then the <code>id</code>
+type has the ARC ownership annotations <code>#define</code>-d away, causing even more
+conflicts.</p>
+<p>If your header file is only included in Objective-C files, get an <code>id</code> type by
+<code>#import</code>ing the usual framework headers (e.g. <code>&lt;Foundation/Foundation.h&gt;</code>). If
+your header file needs to be included by C++ code, use one of the approved
+methods above to get your Objective-C types out of the header. It is a banned
+practice to include <code>&lt;objc/*&gt;</code> headers to get an <code>id</code> type.</p>
 <div class="_attribution">
   <p class="_attribution-p">
     &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>

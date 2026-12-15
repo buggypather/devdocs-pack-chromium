@@ -8,6 +8,12 @@ web browser should work reliably.</p>
 both reliable and comprehensive.</p>
 <p>This document provides an overview of the different ways Chrome monitors
 stability and attempts to improve it.</p>
+<p>Note: This document focuses on the Chrome browser. Because Android WebView runs
+embedded inside other Android apps, its crash reporting differs from Chrome&#39;s
+in several ways (for example, using Android&#39;s operating-system-level crash
+reporting alongside Crashpad). See
+<a href="http://go/webview-crash-reporting">WebView&#39;s crash reporting infrastructure</a>
+(Google employees only) for WebView-specific details.</p>
 <h2 id="found-crash">Found a crash - report it!</h2>
 <p>One way stability problems are identified and fixed is through bug reports. Bug
 reports, especially those with steps on how to reproduce the crash, are

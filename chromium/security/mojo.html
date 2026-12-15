@@ -171,6 +171,39 @@ implementations exist for <code>//content</code>, <code>//chrome</code> and othe
 </ul>
 </li>
 </ul>
+<h4 id="marking-unverified-parameters">Marking unverified parameters</h4>
+<blockquote>
+<p><strong>Experimental:</strong> <code>[Unverified]</code> is experimental and optional (not required
+for now).</p>
+</blockquote>
+<p>When validation is context-independent, prefer <code>StructTraits</code> typemaps so
+invalid messages are rejected during deserialization. When validation depends on
+receiver-side context, you can annotate untrusted Mojom request parameters with
+<code>[Unverified]</code>:</p>
+<pre data-language="c++">interface ShareService {
+  Share(string title, [Unverified] url.mojom.Url url) =&gt; (ShareError error);
+};</pre>
+<p>Good candidates for <code>[Unverified]</code> include parameters that:</p>
+<ul>
+<li>Identify a resource or use state owned by the higher-trust process (for example,
+a frame ID that must refer to a subframe).</li>
+<li>Trigger a risky action on the higher-trust side (for example, navigation
+parameters).</li>
+<li>Cannot be validated on the lower-trust side (for example, checking a URL
+against browser-side user settings).</li>
+</ul>
+<p>In C++, <code>[Unverified]</code> wraps the parameter in <code>mojo::Unverified&lt;T&gt;</code>, requiring
+the receiver to call <code>std::move(param).Extract(validator)</code> before using the
+value. <code>[Unverified]</code> ensures an explicit validation step is present and visible
+during IPC review, but does <strong>not</strong> guarantee the validator logic is complete;
+the receiver must still call <code>mojo::ReportBadMessage()</code> and return on failure.</p>
+<p>Do not implement interfaces with <code>[Unverified]</code> parameters in non-test
+JavaScript or TypeScript code: JS/TS bindings treat <code>[Unverified]</code> as a no-op,
+so the Mojom would imply security verification that is not enforced.</p>
+<p>See the <a href="https://chromium.googlesource.com/chromium/src/+/main/mojo/public/tools/bindings/README.md#attributes">Mojom IDL reference</a>
+and <a href="https://chromium.googlesource.com/chromium/src/+/main/mojo/public/cpp/bindings/README.md#unverified-parameters">C++ Bindings
+guide</a> for syntax,
+usage, and full constraints.</p>
 <h3 id="dont-leak-unguessabletokens">Don&#39;t leak UnguessableTokens</h3>
 <p>Don&#39;t send an UnguessableToken to a process that&#39;s not supposed to know about
 it. That would defeat the purpose of being unguessable.  A compromised renderer

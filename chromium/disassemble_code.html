@@ -3,9 +3,9 @@
 <h2 id="background">Background</h2>
 <p>Sometimes you want to look at the disassembled code of a method,
 e.g. you have a stack trace like</p>
-<pre>0xd3c90a78(libmonochrome.so -vector.h:1047 ) blink::EventDispatcher::Dispatch()
+<pre>0xd3c90a78(libchrome.so -vector.h:1047 ) blink::EventDispatcher::Dispatch()
 0xde86db5a
-0xd3c8fcdd(libmonochrome.so -event_dispatcher.cc:59 )blink::EventDispatcher::DispatchEvent(blink::Node&amp;, blink::Event*)</pre>
+0xd3c8fcdd(libchrome.so -event_dispatcher.cc:59 )blink::EventDispatcher::DispatchEvent(blink::Node&amp;, blink::Event*)</pre>
 <p>Where something from <code>vector.h</code> has been inlined in <code>Dispatch()</code>
 and so you don&#39;t know what line in of <code>Dispatch()</code> is actually crashing.
 Or you want to compare the code before and after a &quot;no-op&quot; change

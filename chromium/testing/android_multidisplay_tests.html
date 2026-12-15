@@ -1,0 +1,203 @@
+<h1>Multi-display instrumentation tests on desktop Android</h1>
+<p>This page explains how to write instrumentation tests that add extra,
+simulated displays to Android 17 desktop devices, with <code>SimulatedDisplayRule</code>
+and <code>SimulatedDisplayTestUtils</code> from
+<a href="https://chromium.googlesource.com/chromium/src/+/main/ui/android/javatests/src/org/chromium/ui/test/util/multidisplay/"><code>org.chromium.ui.test.util.multidisplay</code></a>.</p>
+<h2 id="what-the-framework-does">What the framework does</h2>
+<p>The framework creates displays with the OS overlay-display mechanism (the
+<code>overlay_display_devices</code> global setting), so the displays are real to Android
+and to Chrome: they have their own ids, sizes, densities and places in the
+display topology, and windows can be launched on them and moved between them.</p>
+<p>The split of responsibility is:</p>
+<ul>
+<li><strong>The framework tracks OS state.</strong> A display with the requested size and
+density exists, is usable, and is gone afterwards, and its removal leaves no
+desk behind. The app under test holds the browser role.</li>
+<li><strong>Tests are responsible for tracking Chrome state.</strong> Whether Chrome reacted
+correctly, for example whether it recreated its activity or relaid its UI, is
+for the test to assert.</li>
+</ul>
+<h2 id="writing-a-test">Writing a test</h2>
+<pre data-language="java">@RunWith(ChromeJUnit4ClassRunner.class)
+@DoNotBatch(reason = &quot;Moves tasks between displays&quot;)
+@Restriction(DeviceFormFactor.DESKTOP_FREEFORM)
+@MinAndroidSdkLevel(Build.VERSION_CODES.CINNAMON_BUN)
+public class ExampleTest {
+    @Rule(order = 0)
+    public SimulatedDisplayRule mDisplays = new SimulatedDisplayRule();
+
+    @Rule(order = 1)
+    public FreshCtaTransitTestRule mCtaRule =
+            ChromeTransitTestRules.freshChromeTabbedActivityRule();
+
+    @Test
+    @LargeTest
+    public void openWindowOnExternalDisplay() {
+        mCtaRule.startOnBlankPage();
+        SimulatedDisplay external = mDisplays.addDisplay(DisplaySpec.FHD_LANDSCAPE_160);
+
+        Activity window =
+                SimulatedDisplayTestUtils.launchOnDisplay(
+                        BrowserWindowType.NORMAL, mCtaRule.getActivity(), external.getDisplayId());
+
+        assertEquals(external.getDisplayId(), window.getDisplay().getDisplayId());
+    }
+}</pre>
+<h3 id="required-annotations">Required annotations</h3>
+<p>Every test class that uses the rule must have both
+<code>@Restriction(DeviceFormFactor.DESKTOP_FREEFORM)</code> and
+<code>@MinAndroidSdkLevel(Build.VERSION_CODES.CINNAMON_BUN)</code>. Without them, the rule
+fails the test on unsupported devices instead of skipping it.</p>
+<h3 id="rule-order">Rule order</h3>
+<p>Declare the display rule with <code>order = 0</code>, outside the activity or transit
+rule. Specifying this will allow the rule to set up before Chrome and tear down
+after Chrome.</p>
+<h3 id="displays">Displays</h3>
+<p><code>addDisplay(DisplaySpec)</code> returns a <code>SimulatedDisplay</code>, the test&#39;s handle to
+that display. Keep it: helpers take its <code>getDisplayId()</code>, and <code>remove</code> takes
+the handle. The OS chooses display ids, so don&#39;t go looking for displays in
+<code>DisplayManager</code>.</p>
+<table>
+<thead>
+<tr>
+<th><code>DisplaySpec</code></th>
+<th>Geometry</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>FHD_LANDSCAPE_160</code></td>
+<td>1920×1080 px at 160 dpi</td>
+<td>A standard 1080p external monitor</td>
+</tr>
+<tr>
+<td><code>sameAsPrimary()</code></td>
+<td>The primary display&#39;s size and density, read at run time</td>
+<td>A move that keeps the activity (same density)</td>
+</tr>
+<tr>
+<td><code>PHONE_SIZED</code></td>
+<td>1080×2400 px at 420 dpi (about 411×914 dp)</td>
+<td>A display below the 600 dp tablet threshold</td>
+</tr>
+<tr>
+<td><code>QHD_PORTRAIT_149</code></td>
+<td>1440×2560 px at 149 dpi</td>
+<td>Portrait, non-standard density</td>
+</tr>
+<tr>
+<td><code>new DisplaySpec(w, h, dpi)</code></td>
+<td>Custom, 100–4096 px and 120–640 dpi</td>
+<td>Anything else</td>
+</tr>
+</tbody></table>
+<p>At most four simulated displays can exist at once, the OS limit. A fifth
+<code>addDisplay</code> throws. <code>remove</code> leaves the other displays and their ids alone.
+A window on the removed display moves to the default display, as it does when a
+monitor is unplugged. <code>getDisplays()</code> returns the displays that currently
+exist, in the order added.</p>
+<h3 id="rule-scope-and-batching">Rule scope and batching</h3>
+<ul>
+<li><strong><code>@Rule</code></strong>: setup and teardown run around each test method. Displays are
+gone after every method.</li>
+<li><strong><code>@ClassRule</code></strong> on a static field: setup runs once before the first method
+(and <code>@BeforeClass</code>), teardown once after the last (and <code>@AfterClass</code>).
+Displays stay until a test removes them or the class ends. Use it only with
+<code>@Batch(Batch.PER_CLASS)</code>: an unbatched method runs in its own process, so a
+class rule would set up and tear down per method anyway. A cleanup failure in
+class scope is reported as an exception in <code>@AfterClass</code>, which fails every
+test in a batched class.</li>
+</ul>
+<p>The same rule instance cannot be applied in both scopes at once.</p>
+<h2 id="helpers">Helpers</h2>
+<p><code>SimulatedDisplayTestUtils</code> contains helpers for a set of common operations.</p>
+<h3 id="open-a-chrome-window-launchondisplay">Open a Chrome window: <code>launchOnDisplay</code></h3>
+<p><code>launchOnDisplay(int windowType, Activity sourceActivity, int displayId)</code> opens
+a new <strong>freeform</strong> window of the given type on the display and returns its
+activity. In Chrome the window type is a <code>BrowserWindowType</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Created by</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>NORMAL</code></td>
+<td><code>MultiInstanceOrchestrator.createNewWindow</code></td>
+<td>Launch display and bounds passed as <code>ActivityOptions</code></td>
+</tr>
+<tr>
+<td><code>POPUP</code></td>
+<td><code>PopupCreator.createNewPopup</code></td>
+<td>Needs <code>@EnableFeatures(UiAndroidFeatures.ANDROID_USE_DISPLAY_TOPOLOGY)</code></td>
+</tr>
+</tbody></table>
+<p>Any other type throws. A <code>POPUP</code> launch throws up front when Chrome&#39;s display
+topology is unavailable. <code>AndroidUseDisplayTopology</code> is on by default in tests,
+so this only matters for tests that disable it.</p>
+<p>The helper waits until the new activity is resumed on the target display in
+multi-window mode. If the window lands elsewhere or is not freeform, it fails.
+It never moves or resizes a window to correct it.</p>
+<p>The window is opened through an injected <code>WindowLauncher</code>, called on the test
+thread. Chrome&#39;s implementation, <code>ChromeMultiDisplayTestUtils</code>, is registered
+with <code>@ServiceImpl</code> in <code>chrome/test/android</code>; in an APK without an
+implementation, <code>launchOnDisplay</code> throws. Before it opens a window, Chrome&#39;s
+launcher waits until Chrome itself has learned about the target display.</p>
+<h3 id="move-a-chrome-window-movetodisplay">Move a Chrome window: <code>moveToDisplay</code></h3>
+<p><code>moveToDisplay(Activity, int displayId)</code> and the overload that takes <code>Rect</code>
+bounds move the activity&#39;s task with <code>ActivityManager.AppTask.moveTaskTo</code>. A
+platform error, or a result on another display, fails the test. The helper
+returns the activity in the same task that is resumed on the target display:
+the same instance after a same-density move, or a new one if Chrome recreated
+it after a move to a different density. It waits as <code>waitForTaskOnDisplay</code>
+does. Keep using the returned activity.</p>
+<h3 id="wait-for-a-task-waitfortaskondisplay">Wait for a task: <code>waitForTaskOnDisplay</code></h3>
+<p><code>waitForTaskOnDisplay(int taskId, int displayId)</code> is for a task that something
+else moves. For example, after <code>remove</code> takes a display out from under a window,
+the OS moves the window&#39;s task to the default display:</p>
+<pre data-language="java">int taskId = window.getTaskId();
+mDisplays.remove(display);
+Activity survivor =
+        SimulatedDisplayTestUtils.waitForTaskOnDisplay(taskId, Display.DEFAULT_DISPLAY);</pre>
+<p>It waits until an activity in the task is resumed on the display and returns
+it: the same instance, or a new one if Chrome recreated it. Waiting on the task
+rather than on any activity matters when another window was on the target
+display all along. It causes nothing to happen.</p>
+<h3 id="wait-for-a-chrome-window-waitforactivityondisplay">Wait for a Chrome window: <code>waitForActivityOnDisplay</code></h3>
+<p><code>waitForActivityOnDisplay(Class&lt;T&gt;, int displayId)</code> is for windows the test did
+not place itself, such as a popup opened by a page. It waits until a resumed
+activity of the class reports the display and returns it. It causes nothing to
+happen.</p>
+<h2 id="implementation-notes">Implementation notes</h2>
+<h3 id="readiness">Readiness</h3>
+<p><code>addDisplay</code> returns once the display is valid and in the OS display topology,
+and, on desktop images, once the launcher&#39;s home screen has started on it. Each
+helper waits for the result it needs with <code>CriteriaHelper</code>; nothing sleeps for
+a fixed time. The device must be awake and unlocked when the tests start: the
+OS keeps a new display off while the device is asleep.</p>
+<h3 id="desks-left-by-a-removed-display">Desks left by a removed display</h3>
+<p>When a display that still has a window is removed, the OS moves its desk to the
+default display and never deletes it (b/591866546). When its scope ends, the
+rule removes every desk on the default display that was not there at the start,
+closing any windows still in them. <code>remove</code> does not do this, so with
+<code>@ClassRule</code> such desks stay until the class ends.</p>
+<h2 id="what-the-framework-does-not-cover">What the framework does not cover</h2>
+<ul>
+<li>Web windowing APIs (<code>window.getScreenDetails()</code>, <code>requestFullscreen</code> with a
+target screen) and the window-management permission.</li>
+<li>A fullscreen option for <code>launchOnDisplay</code>, and window types other than
+<code>NORMAL</code> and <code>POPUP</code>.</li>
+<li>Asserting window bounds, global-coordinate helpers, and cursor movement
+across displays.</li>
+<li>Public Transit Stations or Conditions for displays.</li>
+<li>Robolectric fakes or native browser tests.</li>
+<li>Android below 17 (API 37) and non-desktop devices.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/testing/android_multidisplay_tests.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/testing/android_multidisplay_tests.md</a>
+  </p>
+</div>

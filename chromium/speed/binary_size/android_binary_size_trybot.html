@@ -53,6 +53,10 @@ LUCI page.</p>
 <li><p>Look at the provided symbol diffs to understand where the size is coming from.</p>
 </li>
 <li><p>See if any of the generic <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/binary_size/optimization_advice.md">optimization advice</a> is applicable.</p>
+<ul>
+<li>If the increase comes from <code>.pb.cc</code> / protobuf codegen, see
+<a href="protobufs">protobufs.md</a>.</li>
+</ul>
 </li>
 <li><p>If you are writing a new feature or including a new library you might want to
 think about skipping the Android platform and to restrict this new

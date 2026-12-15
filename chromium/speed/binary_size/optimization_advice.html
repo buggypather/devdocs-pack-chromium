@@ -231,6 +231,19 @@ a single <code>std::string_view</code>.</li>
 </ul>
 </li>
 </ul>
+<h4 id="optimizing-protobufs">Optimizing Protobufs</h4>
+<ul>
+<li>Even with <code>LITE_RUNTIME</code>, C++ protobufs cost several KiB per message, and
+submessages referenced by a linked parent cannot be dead-stripped. See
+<a href="protobufs">protobufs.md</a> for details:<ul>
+<li>Break up cross-platform or test-only aggregator messages that force unused
+submessages to be linked.</li>
+<li>Avoid calling generated <code>Enum_Name()</code> helpers in production code.</li>
+<li>Prune unused fields and submessages from <code>.proto</code> files <strong>only</strong> when
+safety is easy to verify (such as strictly write-only messages).</li>
+</ul>
+</li>
+</ul>
 <h4 id="optimizing-java-code">Optimizing Java Code</h4>
 <ul>
 <li>If you&#39;re adding a new feature, see if it makes sense for it to be packaged

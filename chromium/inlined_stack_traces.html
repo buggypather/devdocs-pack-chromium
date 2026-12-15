@@ -6,13 +6,13 @@ but only the method name for the caller.
 There may also be layers of the stack
 that are missing completely.</p>
 <p>E.g.</p>
-<pre>0xd3c90a78(libmonochrome.so -vector.h:1047 ) blink::EventDispatcher::Dispatch()
+<pre>0xd3c90a78(libchrome.so -vector.h:1047 ) blink::EventDispatcher::Dispatch()
 0xde86db5a
-0xd3c8fcdd(libmonochrome.so -event_dispatcher.cc:59 )blink::EventDispatcher::DispatchEvent(blink::Node&amp;, blink::Event*)
-0xd3e27bb9(libmonochrome.so -container_node.cc:1279 )blink::ContainerNode::DidInsertNodeVector(blink::HeapVector&lt;blink::Member&lt;blink::Node&gt;, 11u&gt; const&amp;, blink::Node*, blink::HeapVector&lt;blink::Member&lt;blink::Node&gt;, 11u&gt; const&amp;)
-0xd3e27485(libmonochrome.so -container_node.cc:851 )blink::ContainerNode::AppendChild(blink::Node*, blink::ExceptionState&amp;)
-0xd3eedf4f(libmonochrome.so -v8_node.cc:534 )blink::V8Node::insertBeforeMethodCallbackForMainWorld(v8::FunctionCallbackInfo&lt;v8::Value&gt; const&amp;)
-0xd3ddfee3(libmonochrome.so -api-arguments-inl.h:95 )v8::internal::Builtin_Impl_HandleApiCall(v8::internal::BuiltinArguments, v8::internal::Isolate*)</pre>
+0xd3c8fcdd(libchrome.so -event_dispatcher.cc:59 )blink::EventDispatcher::DispatchEvent(blink::Node&amp;, blink::Event*)
+0xd3e27bb9(libchrome.so -container_node.cc:1279 )blink::ContainerNode::DidInsertNodeVector(blink::HeapVector&lt;blink::Member&lt;blink::Node&gt;, 11u&gt; const&amp;, blink::Node*, blink::HeapVector&lt;blink::Member&lt;blink::Node&gt;, 11u&gt; const&amp;)
+0xd3e27485(libchrome.so -container_node.cc:851 )blink::ContainerNode::AppendChild(blink::Node*, blink::ExceptionState&amp;)
+0xd3eedf4f(libchrome.so -v8_node.cc:534 )blink::V8Node::insertBeforeMethodCallbackForMainWorld(v8::FunctionCallbackInfo&lt;v8::Value&gt; const&amp;)
+0xd3ddfee3(libchrome.so -api-arguments-inl.h:95 )v8::internal::Builtin_Impl_HandleApiCall(v8::internal::BuiltinArguments, v8::internal::Isolate*)</pre>
 <p>This stack trace ends with <code>blink::EventDispatcher::Dispatch()</code>
 but references <code>vector.h:1047</code>.</p>
 <p>There is not enough information in this trace to know what code inside <code>Dispatch()</code> triggered the crash.</p>
@@ -34,7 +34,7 @@ A crash report should come with a memory map
 that tells you the address at which every library and binary has been loaded.
 So, subtracting this from the address in the trace
 give the correct address for looking at the code.</p>
-<p>In this example, the <code>libmonochrome.so</code> was loaded at <code>0xd24cd000</code>
+<p>In this example, the <code>libchrome.so</code> was loaded at <code>0xd24cd000</code>
 so the code we are interested in is at <code>0x17c3a78</code>.</p>
 <h2 id="dumping-the-compiled-code">Dumping the compiled code</h2>
 <p><a href="https://chromium.googlesource.com/chromium/src/+/main/docs/disassemble_code.md">This doc</a> describes how to dump the assembler code for a method from a binary.

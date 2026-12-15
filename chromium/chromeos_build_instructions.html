@@ -133,7 +133,7 @@ by Chrome OS, such as Roboto, on your Linux distro.</p>
 <p>This configuration allows you to build a fully functional Chrome for a real
 Chrome OS device or VM. Since Chrome OS uses a different toolchain for each
 device model, you&#39;ll first need to know the name of the model (or &quot;board&quot;) you
-want to build for. For most boards, <code>amd64-generic</code> and <code>arm-generic</code> will
+want to build for. For most boards, <code>amd64-generic</code> and <code>arm64-generic</code> will
 produce a functional binary, though it won&#39;t be optimized and may be missing
 functionality.</p>
 <h3 id="additional-gclient-setup">Additional gclient setup</h3>
@@ -159,7 +159,7 @@ to fetch the toolchain.</p>
 <code>&quot;cros_boards_with_qemu_images&quot;</code> gclient custom var. That var downloads the
 SDK along with a VM image. <code>cros_boards</code> downloads only the SDK.</li>
 <li>If you&#39;d like to fetch multiple boards, add a <code>:</code> between each board in the
-gclient var. For example: <code>&quot;cros_boards&quot;: &quot;amd64-generic:arm-generic&quot;</code>.</li>
+gclient var. For example: <code>&quot;cros_boards&quot;: &quot;amd64-generic:arm64-generic&quot;</code>.</li>
 </ul>
 <h3 id="building-for-the-board">Building for the board</h3>
 <p>After the needed toolchain has been downloaded for your ${BOARD}, a build dir

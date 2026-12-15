@@ -1,0 +1,274 @@
+<h1>Preloading and Prewarming WebUIs</h1>
+<p>Opening a WebUI on demand pays for renderer setup, <code>content::WebContents</code>
+creation, navigation, JS parsing, and initial Mojo fetches before first paint.
+For latency-sensitive Top Chrome surfaces (bubbles, side panels, toolbars, and
+omnibox popups), preloading or caching avoids cold-start lag and blank flashes.</p>
+<h2 id="choosing-a-strategy">Choosing a Strategy</h2>
+<p>Use the lightest pattern that meets your surface&#39;s latency needs. Note that
+cached reuse after first open is commonly <strong>combined</strong> with centralized Top
+Chrome preloading (as in Organizer Panel and Tab Search):</p>
+<table>
+<thead>
+<tr>
+<th align="left">Pattern</th>
+<th align="left">When to use</th>
+<th align="left">Primary APIs / Examples</th>
+<th align="left">Trade-offs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Cached reuse only (<code>IsPreloadable() = false</code>)</td>
+<td align="left">First open can pay cold start; fast re-opens matter</td>
+<td align="left"><code>WebUIBubbleManager</code> (e.g., <code>AgentsFlyoutUI</code>)</td>
+<td align="left">Zero startup cost; cold first open</td>
+</tr>
+<tr>
+<td align="left">Centralized Top Chrome preload (+ optional caching)</td>
+<td align="left">Most bubbles, side panels, and panels</td>
+<td align="left"><code>WebUIContentsPreloadManager</code>, <code>DefaultTopChromeWebUIConfig</code> (e.g., <code>OrganizerPanelUI</code>, <code>TabSearchUI</code>)</td>
+<td align="left">1 global slot; no embedder at preload</td>
+</tr>
+<tr>
+<td align="left">Deferred prewarming &amp; pooling</td>
+<td align="left">High-frequency UIs needing per-window readiness</td>
+<td align="left"><code>OmniboxPopupPresenterBase</code>, <code>OmniboxPopupWebUIPoolClient</code></td>
+<td align="left">Custom scheduling &amp; transfer code</td>
+</tr>
+<tr>
+<td align="left">Dedicated spare prerendering</td>
+<td align="left">Critical browser-startup surfaces</td>
+<td align="left"><code>WebUIContentsPrerenderer</code>, <code>waap::PrewarmHelper</code></td>
+<td align="left">Highest complexity and memory use</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>Cached reuse after first open:</strong> Hosts keep the <code>WebContents</code> alive
+(hidden) when closed so re-opens skip navigation—useful both alone when
+<code>IsPreloadable()</code> is <code>false</code> (such as <code>AgentsFlyoutUI</code> in
+<code>WebUIBubbleManager</code>) and after a <code>WebUIContentsPreloadManager</code> hit/miss.
+<code>WebUIBubbleManager</code> retains its <code>WebContents</code> for 30 seconds
+(<code>kWebViewRetentionTime</code> in <code>webui_bubble_manager.cc</code>;
+<code>force_load_on_create</code> reloads on reopen rather than disabling caching),
+and <code>OrganizerPanelController</code> retains <code>web_contents_</code> for the browser
+window lifetime. By contrast, <code>SidePanelWebUIView</code> (<code>WasHidden()</code> /
+<code>WasShown()</code> via <code>SidePanelEntry::CacheView()</code>) only caches views while
+the side panel remains open (switching entries) or when a tab-scoped
+entry is backgrounded by switching tabs; closing the side panel runs
+<code>SidePanelCoordinator::OnViewVisibilityChanged()</code>, which calls
+<code>ClearCachedEntryViews()</code> and destroys the active view (so non-preloadable
+window-scoped entries like <code>BookmarksSidePanelUI</code> do a cold load after
+close).</li>
+<li><strong>Centralized Top Chrome preloading:</strong> <code>WebUIContentsPreloadManager</code>
+(<code>chrome/browser/ui/webui/top_chrome/webui_contents_preload_manager.h</code>) is a
+process-wide singleton holding <strong>at most one</strong> preloaded <code>WebContents</code>
+globally across all profiles. On <code>TYPE_NORMAL</code> <code>BrowserView</code> warmup (and
+after <code>Request()</code>), it picks the highest-engagement <code>IsPreloadable()</code> UI
+above <code>MINIMAL</code> via <code>SiteEngagementService</code> (or <code>FixedCandidateSelector</code>
+when <code>smart-preload</code> is off), skipping shutdown, non-regular profiles, and
+moderate/critical memory pressure. Both <code>OrganizerPanelController</code> and
+<code>WebUIContentsWrapper</code> hosts (such as <code>TabSearchUI</code> and
+<code>HistoryClustersSidePanelUI</code>) request preloaded contents from this manager
+on first creation.</li>
+<li><strong>Deferred prewarming &amp; cross-window pooling:</strong> To avoid competing for the
+single global slot, features like Omnibox popups schedule creation
+themselves (<code>kAfterWindowPresentation</code> / <code>kOnOmniboxFocus</code> in
+<code>omnibox_popup_presenter_base.h</code>) or transfer an idle <code>WebUIContentsWrapper</code>
+across same-profile windows via <code>OmniboxPopupWebUIPoolClient</code>, calling
+<code>SetRequestTime()</code> on show for metrics.</li>
+<li><strong>Dedicated spare prerendering:</strong> Used on the browser startup/new-window
+path by the WebUI toolbar to prewarm a renderer or spare <code>WebContents</code> with
+staleness checks (<code>IsSpareCurrent()</code>), memory-limit eviction, and
+cross-window profile binding (<code>InitialWebUIProfileService</code>). See
+<code>chrome/browser/ui/webui/webui_toolbar/README.md</code>.</li>
+</ul>
+<h2 id="setting-up-top-chrome-preloading">Setting Up Top Chrome Preloading</h2>
+<p>The steps below cover standard Top Chrome WebUIs. If your host cannot use
+<code>WebUIContentsWrapper</code>, see <a href="#custom-hosts">Custom Hosts</a>.</p>
+<h3 id="1-subclass-topchromewebuicontroller-and-defaulttopchromewebuiconfig">1. Subclass <code>TopChromeWebUIController</code> and <code>DefaultTopChromeWebUIConfig</code></h3>
+<p>In your UI header/source (see
+<code>chrome/browser/ui/webui/organizer_panel/organizer_panel_ui.h</code> and
+<code>top_chrome_webui_config.h</code>; use <code>UntrustedTopChromeWebUIController</code> for
+<code>chrome-untrusted://</code>):</p>
+<pre data-language="cpp">class OrganizerPanelUIConfig
+    : public DefaultTopChromeWebUIConfig&lt;OrganizerPanelUI&gt; {
+ public:
+  OrganizerPanelUIConfig();
+
+  // DefaultTopChromeWebUIConfig:
+  bool IsWebUIEnabled(content::BrowserContext* browser_context) override;
+  bool IsPreloadable() override;
+  std::optional&lt;int&gt; GetCommandIdForTesting() override;
+  std::optional&lt;GURL&gt; GetPreloadEngagementAliasURL() const override;
+};
+
+class OrganizerPanelUI : public TopChromeWebUIController, ... {
+ public:
+  explicit OrganizerPanelUI(content::WebUI* web_ui);
+  ...
+  static constexpr std::string_view GetWebUIName() { return &quot;OrganizerPanel&quot;; }
+};</pre>
+<p>Key hooks on <code>TopChromeWebUIConfig</code>:</p>
+<ul>
+<li><strong><code>IsPreloadable()</code> and <code>GetCommandIdForTesting()</code>:</strong> Both are required to
+enable preloading. <code>WebUIContentsPreloadManagerBrowserSmokeTest</code> runs every
+preloadable UI&#39;s command ID to verify it opens without crashing. For
+mutually exclusive UIs, gate both configs inversely (e.g.,
+<code>OrganizerPanelUIConfig</code> and <code>TabSearchUIConfig</code>).</li>
+<li><strong><code>GetWebUIName()</code>:</strong> Returns the name <em>without</em> a leading dot. For any UI
+hosted in <code>WebUIContentsWrapperT</code>, you must also register a dot-prefixed
+<code>&lt;variant name=&quot;.YourUI&quot;/&gt;</code> entry in <strong>both</strong>
+<code>tools/metrics/histograms/metadata/page/histograms.xml</code> (<code>WebUIName</code>) and
+<code>tools/metrics/histograms/metadata/ui/histograms.xml</code>
+(<code>TopChromeWebUIName</code>). <code>WebUIContentsWrapperT</code> <code>static_assert</code>s on
+<code>views_metrics::IsValidWebUIName()</code>, which is generated from
+<code>page/histograms.xml</code>. (<code>OrganizerPanel</code> does not use
+<code>WebUIContentsWrapperT</code> and is not registered in <code>WebUIName</code>.)</li>
+<li><strong><code>GetPreloadEngagementAliasURL()</code> &amp; <code>ProcessModel</code>:</strong> Optionally alias a
+legacy WebUI URL when replacing it (Organizer Panel aliases
+<code>chrome::kChromeUITabSearchURL</code>). Trusted <code>chrome://</code> configs share the
+<code>kTopChromeProcess</code> domain (<code>chrome::kChromeUITopChromeDomain</code>) unless set
+to <code>kDedicatedProcess</code>; <code>chrome-untrusted://</code> stays site-locked.</li>
+</ul>
+<h3 id="2-signal-readiness-via-showui">2. Signal Readiness via <code>ShowUI()</code></h3>
+<p>Wait in TypeScript until initial async data and rendering settle (for example,
+<code>OrganizerPanelAppElement.firstUpdated()</code> waits on <code>waitForSectionsLoaded()</code> in
+<code>chrome/browser/resources/organizer_panel/app.ts</code> using <code>try/finally</code>), then
+call Mojo <code>showUI()</code> -&gt; <code>webui_controller_-&gt;embedder()-&gt;ShowUI()</code>.</p>
+<p>During preload, <code>WebUIContentsPreloadManager</code> installs
+<code>WebUIControllerEmbedderStub</code>, which marks <code>ready_to_show = true</code> and hides the
+<code>WebContents</code> via <code>WasHidden()</code> when <code>kPreloadTopChromeWebUIHideWhenReady</code> is
+enabled.</p>
+<h3 id="3-adopt-in-a-standard-host-or-custom-host">3. Adopt in a Standard Host (or Custom Host)</h3>
+<h4 id="standard-hosts-webuicontentswrappert">Standard Hosts (<code>WebUIContentsWrapperT</code>)</h4>
+<p><code>WebUIBubbleManager::Create&lt;YourUI&gt;()</code> and <code>CustomWebUIHelpBubble</code> construct
+<code>WebUIContentsWrapperT&lt;YourUI&gt;</code> for you; <code>SidePanelWebUIViewT&lt;YourUI&gt;</code> takes a
+<code>WebUIContentsWrapperT&lt;YourUI&gt;</code> that you construct. The wrapper automatically
+requests from <code>WebUIContentsPreloadManager</code>, installs the <code>embedder</code>, records
+<code>is_ready_to_show()</code>, sets up <code>SiteEngagementService::Helper</code>, and auto-resizes
+if <code>ShouldAutoResizeHost()</code> is true. <code>WebUIBubbleManager::ShowBubble()</code>
+separately records <code>contents_warmup_level()</code> via
+<code>WebUIContentsWarmupLevelRecorder</code> (neither <code>WebUIContentsWrapper</code>,
+<code>SidePanelWebUIView</code>, nor <code>CustomWebUIHelpBubble</code> does this).</p>
+<h4 id="custom-hosts">Custom Hosts</h4>
+<p>Most features should use <code>WebUIContentsWrapper</code>. If custom container or
+lifecycle requirements prevent it (as in <code>OrganizerPanelController</code>,
+<code>chrome/browser/ui/tabs/organizer/organizer_panel_controller.cc</code>), calling
+<code>WebUIContentsPreloadManager::GetInstance()-&gt;Request()</code> directly means you must:</p>
+<ol>
+<li>Observe <code>web_contents_</code> and re-attach <code>set_embedder()</code> both after
+<code>Request()</code> and in <code>PrimaryPageChanged()</code> (after verifying
+<code>!IsErrorDocument()</code> and <code>TopChromeWebUIConfig::From(...)</code>).</li>
+<li>Bind context with <code>webui::SetBrowserWindowInterface()</code> (or
+<code>SetTabInterface()</code>).</li>
+<li>Attach <code>site_engagement::SiteEngagementService::Helper</code> (and set a
+<code>WebContentsModalDialogManager</code> delegate if needed).</li>
+<li>Track open latency with <code>WebUIContentsWarmupLevelRecorder</code> if needed (return
+<code>WebUIContentsWarmupLevel::kReshowingWebContents</code> on cached re-opens, as in
+<code>OrganizerPanelController</code>, or call <code>SetUsedCachedContents(true)</code>, as
+<code>WebUIBubbleManager::ShowBubble()</code> does).</li>
+<li>Call <code>WasHidden()</code> before attaching if <code>result.is_ready_to_show</code> is true
+but visibility is not <code>HIDDEN</code>, if your UI reloads on <code>hidden -&gt; visible</code>.</li>
+</ol>
+<h3 id="4-handle-late-bound-context-and-refresh-on-show">4. Handle Late-Bound Context and Refresh on Show</h3>
+<ul>
+<li><strong>Window/tab context is <code>nullptr</code> at preload:</strong> Never assume
+<code>webui::GetBrowserWindowInterface()</code> or <code>GetTabInterface()</code> is non-null in
+constructors or cache raw pointers to them. Subscribe via
+<code>webui::RegisterBrowserWindowInterfaceChanged()</code> (as in
+<code>OrganizerPanelPageHandler</code>) or expose a controller setter (as in
+<code>HistoryClustersSidePanelUI::SetBrowserWindowInterface()</code>), and check for
+<code>nullptr</code> (and <code>TYPE_NORMAL</code> / active host state) in every handler method.</li>
+<li><strong>Refresh stale data:</strong> Preloaded and cached <code>WebContents</code> render before the
+user opens them. Reload on <code>document</code> <code>visibilitychange</code> (<code>hidden -&gt; visible</code>) and clear transient search/focus state on hide (<code>app.ts</code>), or
+push a refresh from C++ before show (<code>TabSearchBubbleHost</code>).</li>
+<li><strong>Shared <code>TopChromeWebUIProfile</code> compatibility:</strong> Under the currently
+disabled-by-default <code>features::kTopChromeWebUISharedRenderer</code> (see
+<code>top_chrome_webui_profile.cc</code> and <code>top_chrome_webui_user_profile.h</code>),
+allowlisted <code>chrome://</code> UIs share one process-wide <code>Profile</code>. Register
+shared <code>URLDataSource</code>s with <code>Profile::FromWebUI()</code>, use
+<code>webui::GetUserProfile()</code> for user-specific services, and deliver
+per-window <code>loadTimeData</code> via
+<code>TopChromeWebUIController::AddProfileLoadTimeData()</code> (requiring
+<code>enable_chrome_send</code> and <code>profile_load_time_data.js</code>; <code>OrganizerPanelUI</code>
+does this, though its PageHandlers still read
+<code>Profile::FromBrowserContext()</code>).</li>
+</ul>
+<h2 id="common-edge-cases-and-ways-preloading-breaks">Common Edge Cases and Ways Preloading Breaks</h2>
+<ul>
+<li><strong>Unwanted preload side effects &amp; backend contention:</strong> Preloaded
+<code>WebContents</code> start <code>VISIBLE</code> (<code>initially_hidden = false</code>) before <code>ShowUI()</code>
+hides them, and may never be opened.<ul>
+<li>Never trigger one-shot promos on initial load or <code>WebContents</code>
+visibility (<code>ForeignTabsPageHandler</code> gates
+<code>ShouldStartShowingCrossDeviceSigninPromo()</code> on host visibility so
+preload and window minimize don&#39;t burn impressions).</li>
+<li>Ignore background updates while hidden or preloading
+(<code>TabSearchPageHandler</code> skips <code>OnTabEvents()</code> /
+<code>TabRestoreServiceChanged()</code> when <code>!IsWebContentsVisible() || (preload_state &amp;&amp; preload_state-&gt;pending_request)</code>).</li>
+<li>Do not preload heavy startup fan-outs
+(<code>BookmarksSidePanelUIConfig::IsPreloadable()</code> returns <code>false</code> due to
+image service contention; <code>crbug.com/373838921</code>).</li>
+</ul>
+</li>
+<li><strong>Double-fetches, stale async <code>ShowUI()</code>, and no-hide bugs:</strong> On cold open,
+guard <code>visibilitychange</code> reloads (e.g., <code>hasBeenHidden_</code>) so initial load
+and visibility events don&#39;t double-fetch. Gate async reloads and <code>showUI()</code>
+with a monotonic generation / <code>WeakPtr</code> and current open state so closing
+mid-reload cannot mutate or log metrics on a closed UI.</li>
+<li><strong>Direct tab opens:</strong> Opening a preloadable URL directly in a tab of a
+<code>TYPE_NORMAL</code> browser sets <code>GetTabInterface()</code> while the bubble/panel host
+(e.g., <code>OrganizerPanelController</code>) is inactive or not showing; handler
+methods should not assume the surface is hosted inside its panel/bubble.</li>
+<li><strong>Policy errors and <code>RenderDocument</code> reloads:</strong> Enterprise policies can
+commit an error document and destroy the WebUI controller, and
+<code>RenderDocument</code> swaps controllers on reload. Always check
+<code>!IsErrorDocument()</code> (and <code>TopChromeWebUIConfig::From(...)</code> in custom hosts)
+and re-attach <code>set_embedder()</code> in <code>PrimaryPageChanged()</code> /
+<code>ReloadWebContents()</code>.</li>
+<li><strong>Theme colors before widget attachment:</strong> Because preloaded contents start
+without a <code>views::Widget</code>, <code>WebUIContentsPreloadManager</code> binds a temporary
+profile widget <code>ColorProviderSource</code>. Frontend pages should run
+<code>ColorChangeUpdater.forDocument().start()</code> so theme updates propagate when
+shown.</li>
+<li><strong>Latency and close metrics traps:</strong><ul>
+<li><code>NavigationStart</code> happens at preload time.
+<code>NonTabPageLoadMetricsObserver</code> subtracts preload wait time via
+<code>GetRequestTime()</code> for <code>WebUI.TopChrome.RequestToFCP{WebUIName}</code> /
+<code>LCP</code>; custom prewarmed hosts (such as Omnibox popups, tracked via
+<code>TopChromeWebUIMetricsObserver</code>) must call <code>SetRequestTime()</code> on show.</li>
+<li>FCP/LCP and <code>WebContentsObserver::DidFirstVisuallyNonEmptyPaint()</code> fire
+once per navigation (<code>CompletedFirstVisuallyNonEmptyPaint()</code> stays
+<code>true</code>), not on cached re-shows (<code>kReshowingWebContents</code>); use
+<code>InsertVisualStateCallback()</code> if measuring every open.</li>
+<li>Do not log UI-close metrics on <code>WebContents::WasHidden()</code>, which fires
+on preload hide and window minimize. Note that <code>WebUI.ShownUrl</code> excludes
+preloaded UIs that are never requested, unlike <code>WebUI.CreatedForUrl</code>.</li>
+</ul>
+</li>
+<li><strong>Test flakiness &amp; singleton state:</strong> <code>kPreloadOnWarmup</code> creates an extra
+startup <code>WebContents</code>, which can affect tests counting <code>WebContents</code> or
+observing global navigations. <code>ChromeViewsTestBase</code> automatically disables
+preload navigations; other <code>testing::Test</code> suites calling <code>Request()</code>
+without full <code>//content</code> setup must call <code>DisableNavigationForTesting()</code> /
+<code>ReenableNavigationForTesting()</code>. Tests using
+<code>WebUIContentsPreloadManagerTestAPI</code> must clean up preloaded contents and
+avoid leaving a null <code>PreloadCandidateSelector</code> in <code>TearDown()</code>.</li>
+</ul>
+<h2 id="key-flags-and-metrics">Key Flags and Metrics</h2>
+<ul>
+<li><strong>Feature flags (<code>chrome/browser/ui/ui_features.h</code>):</strong>
+<code>features::kPreloadTopChromeWebUI</code> (params: <code>preload-mode</code>,
+<code>smart-preload</code>, <code>delay-preload</code>, and <code>exclude-origins</code> for Finch
+kill-switch per origin), <code>features::kPreloadTopChromeWebUIHideWhenReady</code>,
+and <code>features::kPreloadTopChromeWebUILessNavigations</code>.</li>
+<li><strong>Core histograms (<code>tools/metrics/histograms/metadata/ui/histograms.xml</code>):</strong>
+<code>WebUI.TopChrome.Preload.Result</code>, <code>WebUI.TopChrome.Preload.Reason</code>,
+<code>WebUI.TopChrome.RequestToFCP{WebUIName}</code>,
+<code>WebUI.TopChrome.RequestToLCP{WebUIName}</code>, and <code>WebUI.ShownUrl</code>.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/webui/preloading_web_uis.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/webui/preloading_web_uis.md</a>
+  </p>
+</div>

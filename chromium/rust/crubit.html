@@ -29,6 +29,9 @@ that <a href="https://github.com/chromium/chromium/blob/HEAD/components/cronet/R
 This is tracked in <a href="https://crbug.com/576651451">https://crbug.com/576651451</a>.</p>
 <ul>
 <li>Note that it is okay to use <code>cpp_api_from_rust</code> in those directories.</li>
+<li>Note that it is also okay to use <code>rust_api_from_cpp</code> in those directories
+as long as Cronet doesn&#39;t depend on those targets (which is enforced by
+<code>gn gen</code> via <code>assert_no_deps</code>).</li>
 <li>Also note that it&#39;s fine to use <code>rust_api_from_cpp</code> in code that <em>runs</em> on
 Android so long as it doesn&#39;t need to be compiled by the Android project.</li>
 </ul>

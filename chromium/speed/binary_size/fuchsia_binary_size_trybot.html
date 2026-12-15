@@ -81,7 +81,11 @@ guard the code with a <code>BUILDFLAG</code> and disable the associated feature 
 size-constrained builds by explicitly setting the GN arg in
 <a href="https://github.com/chromium/chromium/blob/HEAD/build/config/fuchsia/size_optimized_cast_receiver_args.gn"><code>size_optimized_cast_receiver_args.gn</code></a>.</p>
 <ul>
-<li>See if any of the generic <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/binary_size/optimization_advice.md">optimization advice</a> is applicable.</li>
+<li>See if any of the generic <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/binary_size/optimization_advice.md">optimization advice</a> is applicable.<ul>
+<li>If the increase comes from <code>.pb.cc</code> / protobuf codegen, see
+<a href="protobufs">protobufs.md</a>.</li>
+</ul>
+</li>
 <li>See <a href="#obvious-regressions">the section below</a></li>
 <li>If reduction is not practical, add a rationale for the increase to the commit
 description, and <a href="#skipping-the-check">skip the check</a>. It could include:<ul>

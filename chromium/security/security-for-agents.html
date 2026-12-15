@@ -90,14 +90,20 @@ meant to be exposed to Javascript.</p>
 <p>There are a few different possible build configurations of Chromium or of V8.
 The three that are most relevant for security purposes are:</p>
 <ul>
-<li>&quot;Release&quot;, which means <code>is_asan=false is_debug=false</code> in args.gn</li>
+<li>&quot;Release&quot;, which means <code>is_asan=false is_debug=false dcheck_always_on=false</code>
+in args.gn</li>
 <li>&quot;DCHECK&quot;, which means
 <code>is_asan=false is_debug=false dcheck_always_on=false v8_dcheck_always_on=true</code>
 in args.gn</li>
-<li>&quot;ASAN&quot;, which means <code>is_asan=true is_debug=false</code> in args.gn</li>
+<li>&quot;ASAN&quot;, which means <code>is_asan=true is_debug=false dcheck_always_on=false</code> in
+args.gn</li>
 </ul>
-<p>We do not build <code>chrome</code> or <code>d8</code> with <code>is_debug=true</code>; do not use or require
-<code>is_debug=true</code> in your reports.</p>
+<p>Always set <code>dcheck_always_on=false</code> yourself. In a build that is not an official
+build it defaults to <code>true</code>, which turns on DCHECKs in both Chromium and V8.</p>
+<p>We do not build <code>chrome</code> or <code>d8</code> with <code>is_debug=true</code>, and we do not build ASAN
+with DCHECKs on. Do not use or require either in your reports. A DCHECK failure
+that you only see on an ASAN build or an <code>is_debug=true</code> build cannot be
+reproduced automatically; reproduce it on the DCHECK build first.</p>
 <p>There are several different ways that invariants in Chromium and V8 are
 enforced. The CHECK macro enforces an invariant even in release builds, and the
 DCHECK macro enforces an invariant only when enabled at build time (such as in a
@@ -259,6 +265,7 @@ including:<ul>
 <li><code>--single-process</code></li>
 <li>any flag whose name contains <code>unsafe</code></li>
 <li>SwiftShader</li>
+<li>any flag listed under &quot;Forbidden Command-Line Flags&quot; below</li>
 </ul>
 </li>
 <li>Bugs that use d8, but don&#39;t reproduce with <code>--run-as-security-poc</code> (or
@@ -309,6 +316,42 @@ trigger. Unless a component or subproject <code>SECURITY.md</code> states otherw
 no circumstances is something matching an entry in this list a security bug. A
 report matches an entry only when the entry describes the bug itself, not just
 the suggested fix or one detail of the report.</p>
+<h2 id="forbidden-command-line-flags">Forbidden Command-Line Flags</h2>
+<h3 id="flags-that-turn-off-the-sandbox">Flags that turn off the sandbox</h3>
+<p>Never use a flag that turns off the Chromium sandbox, for all processes or for
+only some of them, when you look for, reproduce, or report a bug. These flags
+are not allowed:</p>
+<ul>
+<li><code>--no-sandbox</code></li>
+<li><code>--disable-gpu-sandbox</code></li>
+<li><code>--no-zygote-sandbox</code></li>
+<li><code>--disable-seccomp-filter-sandbox</code></li>
+<li><code>--disable-namespace-sandbox</code></li>
+<li><code>--disable-setuid-sandbox</code></li>
+</ul>
+<p>Chromium ships with the sandbox on, so a run with any of these flags does not
+match what users have. A crash reproduced with any of these flags is not
+considered a security-relevant issue. This also applies when the flag was added
+only out of habit, for example to run as root, to run in a container, or to get
+logs and symbolized stack traces.</p>
+<p>If you believe the bug is real, remove the flag and reproduce the bug with the
+sandbox on before you report it.</p>
+<p>A vulnerability report that uses any of these flags is either closed
+automatically as &quot;Won&#39;t Fix&quot; or gets a much lower priority.</p>
+<h3 id="flags-that-select-swiftshader">Flags that select SwiftShader</h3>
+<p>Never use a flag that makes Chromium render with SwiftShader when you look for,
+reproduce, or report a bug. These flags are not allowed:</p>
+<ul>
+<li><code>--use-angle=swiftshader</code></li>
+<li><code>--use-angle=swiftshader-webgl</code></li>
+<li><code>--use-vulkan=swiftshader</code></li>
+<li><code>--enable-unsafe-swiftshader</code></li>
+</ul>
+<p>If you believe the bug is real, remove the flag and reproduce the bug without
+SwiftShader before you report it.</p>
+<h3 id="checking-your-flags">Checking your flags</h3>
+<p>The <a href="https://github.com/chromium/chromium/blob/HEAD/agents/skills/vuln-report-check/SKILL.md"><code>vuln-report-check</code></a> skill
+fails a <code>repro.json</code> whose <code>flags</code> list contains any flag in this section.</p>
 <h2 id="reporting-bugs">Reporting Bugs</h2>
 <p>When reporting a bug:</p>
 <ul>

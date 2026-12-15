@@ -24,6 +24,13 @@ the code that should be served at runtime.</p>
 (e.g. chrome/browser/resources, ui/webui/resources, and folders within
 components/ and content/ that contain WebUI code).</p>
 </li>
+<li><p><strong>New WebUIs (including simple or developer-only debug pages) should use
+<a href="#build_webui">build_webui</a></strong> (and <a href="#build_webui_tests">build_webui_tests</a> for
+tests) rather than calling lower-level rules (<code>ts_library</code>,
+<code>webui_ts_library</code>, <code>generate_grd</code>, <code>grit</code>) directly. Using <code>build_webui</code>
+ensures standard TypeScript compilation, linting, and resource generation with
+minimal boilerplate.</p>
+</li>
 <li><p>WebUI build rules should only be used directly or via the wrapper rules
 documented here (<a href="#build_webui">build_webui</a>,
 <a href="#build_webui_tests">build_webui_tests</a>). If you want to use any of the rules
@@ -31,6 +38,30 @@ below from within another tool or script, please get a review from one of the
 cross-platform, non-backend WebUI <a href="https://chromium.googlesource.com/chromium/src/+/main/ui/webui/PLATFORM_OWNERS">OWNERS</a>.</p>
 </li>
 </ul>
+<h2 id="layering">Layering</h2>
+<p>The WebUI build toolchain follows a strict dependency hierarchy:</p>
+<ul>
+<li><strong>Third-party packages &amp; Mojo (<code>third_party/lit</code>, <code>third_party/polymer</code>,
+<code>mojo/</code>, <code>third_party/d3</code>, etc.):</strong> Must not depend on internal details of the
+WebUI toolchain (such as the <code>chrome://resources</code> implementation,
+<code>build_webui()</code>, or <code>build_webui_tests()</code>).</li>
+<li><strong>Lower-level WebUI build rules (<code>ts_library</code>, <code>webui_ts_library</code>,
+<code>html_to_wrapper</code>, <code>css_to_wrapper</code>, <code>bundle_js</code>, <code>minify_js</code>,
+<code>generate_grd</code>, <code>webui_mojo_library</code>, etc.):</strong> May depend on third-party,
+Mojo, and <code>ui/webui/resources/</code> targets (e.g.
+<code>//ui/webui/resources/mojo:build_ts</code> or <code>chrome://resources/</code> path mappings),
+but must be self-contained. They must not rely on internal details of
+<code>build_webui()</code> or <code>build_webui_tests()</code>, nor depend on feature-specific code
+or concepts (e.g. <code>chrome/browser/resources/</code> or assumptions specific to a
+single WebUI).</li>
+<li><strong>High-level wrapper rules (<code>build_webui()</code>, <code>build_webui_tests()</code>):</strong>
+Consume and compose the lower-level rules above. Like the lower-level rules,
+they must remain general-purpose and must not depend on feature-specific WebUI
+code or concepts.</li>
+</ul>
+<p>For runtime / shared-resource layering (e.g. <code>ui/webui/resources/</code> vs.
+feature-specific WebUIs), see
+<a href="webui_code_sharing#layering">Sharing Code in WebUI</a>.</p>
 <h2 id="webui-build-rules">WebUI build rules</h2>
 <h3 id="html_to_wrapper-css_to_wrapper"><strong>html_to_wrapper, css_to_wrapper</strong></h3>
 <p>These rules are used to inline HTML or CSS into a TypeScript file which can be
@@ -61,9 +92,13 @@ out_folder: Specifies the location to write the wrapped files. If not specified,
 minify: Whether to minify HTML/CSS with
         third_party/node/node_modules/html-minifier. Defaults to false.
 use_js: Whether to output .js files instead of .ts files. Defaults to false.
-scheme: One of ['chrome', 'relative']. Defaults to 'relative'. Specifies whether
-        dependencies of the generated wrapper file should be imported with
-        &quot;chrome://resources&quot; or scheme-relative &quot;//resources&quot; URLs.</pre>
+scheme: One of ['chrome', 'relative', 'repo_paths']. Defaults to 'relative'
+        for html_to_wrapper() and per-file `#scheme=` metadata (defaulting to
+        'chrome') for css_to_wrapper(). Specifies whether dependencies of the
+        generated wrapper file should be imported with &quot;chrome://resources&quot;,
+        scheme-relative &quot;//resources&quot;, or repository-relative
+        (&quot;ui/webui/resources/&quot; / &quot;third_party/lit/v3_0/lit.rollup.js&quot;) paths.
+        'repo_paths' is not supported for Polymer templates/styles.</pre>
 <h4 id="example"><strong>Example</strong></h4>
 <pre data-language="python">import(&quot;//tools/polymer/html_to_wrapper.gni&quot;)
 import(&quot;//tools/polymer/css_to_wrapper.gni&quot;)
@@ -229,8 +264,9 @@ ts_library(&quot;build_ts&quot;) {
 &#39;path_mappings_&lt;target_name&gt;.json&#39; in |target_gen_dir| from a list of target
 dependencies. Its output can be passed to ts_library&#39;s |path_mappings_file|
 parameter.</p>
-<p>Note that the rule only generates mappings for dependencies that are mapped
-in path_mappings.py (e.g. //ui/webui/resources/ deps).</p>
+<p>Note that the rule generates mappings for known shared dependencies in
+<code>path_mappings.py</code> (e.g. <code>//ui/webui/resources/</code> deps, Lit, and D3) and for any
+files listed in <code>manifest_files</code>.</p>
 <h4 id="arguments-3"><strong>Arguments</strong></h4>
 <pre>ts_deps: List of ts_library() dependencies to generate path mappings for.
 manifest_files: Optional parameter. List of manifest files (e.g. from
@@ -330,6 +366,12 @@ external_paths: Mappings between absolute URLs and paths where files imported
                 Note: all absolute URLs must either be listed in |excludes| or
                 be mapped in |external_paths|, otherwise a build time error is
                 raised.
+external_paths_manifests: Optional parameter. List of manifest files whose
+                          entries are added to |external_paths| as bare
+                          module-specifier-to-file mappings during bundling
+                          (mapping each `&lt;import_path_prefix&gt;/&lt;file&gt;` or
+                          `&lt;file&gt;` to `&lt;base_dir&gt;/&lt;file&gt;`). Cannot be used if
+                          |rollup_config| is specified.
 out_folder: The location where bundled files will be placed in. Defaults to
             |target_gen_dir|.</pre>
 <h4 id="example-3"><strong>Example</strong></h4>
@@ -367,6 +409,11 @@ out_folder: The location where minified files will be outputted.
 out_manifest: The location to write the manifest file of all files
               outputted by minify_js(). Defaults to
               $target_gen_dir/${target_name}_manifest.json.
+ascii_only: Whether to escape non-ASCII characters in minified JS output
+            (Terser's `format.ascii_only`). Defaults to true so non-ASCII code
+            points above U+00FF do not widen Blink/V8 script storage from
+            1-byte Latin-1 to 2-byte UTF-16. Set to false only for bundles
+            with very large non-ASCII data tables.
 deps: Targets generating any files being minified.</pre>
 <h4 id="example-4"><strong>Example</strong></h4>
 <pre data-language="python">import(&quot;//ui/webui/resources/tools/minify_js.gni&quot;)
@@ -396,7 +443,9 @@ in_files: The list of JS files for which to generate bytecode with respect to
           the |in_folder|.
 out_folder: The location where bytecode files will be outputted.
 out_manifest: The location to write the manifest file of all files
-              outputted by generate_code_cache().
+              outputted by generate_code_cache(). Emitted at GN-gen time by
+              `${target_name}_manifest` so `generate_grd()` can depend on
+              `:${target_name}_manifest` without waiting on `:${target_name}`.
 deps: Targets generating any files being minified.</pre>
 <h4 id="example-5"><strong>Example</strong></h4>
 <pre data-language="python">import(&quot;//ui/webui/resources/tools/generate_code_cache.gni&quot;)
@@ -602,7 +651,14 @@ generate_mojo_manifest(&quot;my_mojo_manifest&quot;) {
 }</pre>
 <h3 id="generate_import_map"><strong>generate_import_map</strong></h3>
 <p>This rule injects a <code>&lt;script type=&quot;importmap&quot;&gt;</code> tag into a WebUI&#39;s entrypoint
-HTML file(s) and generates a matching <code>test_loader.html</code> in <code>out_folder</code>.</p>
+HTML file(s) and generates a matching <code>test_loader.html</code> in <code>out_folder</code>. The
+generated import map automatically maps <code>&#39;${self_repo_dir}/&#39;</code> (the target&#39;s
+repository-relative directory) to <code>&#39;/&#39;</code>, in addition to any entries from
+<code>metadata_file</code> and <code>manifest_files</code>. In <code>build_webui()</code>, transitive
+<code>webui_import_map_entries</code> GN metadata (e.g. from shared <code>build_webui()</code>
+targets setting <code>import_map_serve_prefix</code>, <code>//third_party/lit/v3_0:build_ts</code>,
+and <code>//third_party/d3:library</code>) is collected automatically via <code>generated_file</code>
+and passed through <code>metadata_file</code>.</p>
 <h4 id="arguments-15"><strong>Arguments</strong></h4>
 <pre>in_files: Required parameter. List of entrypoint `.html` files to inject the
           import map into.
@@ -613,6 +669,10 @@ out_manifest: Optional parameter. Output path for a JSON manifest listing
               `out_folder` as `base_dir` and the generated HTML files (including
               `test_loader.html`) as `files`, suitable for passing to
               `generate_grd()`'s `manifest_files`.
+metadata_file: Optional parameter. Path to a JSON file containing a list of
+               `&quot;&lt;import_path&gt;|&lt;target_url&gt;&quot;` entries (e.g. produced by GN
+               `generated_file()` collecting `webui_import_map_entries` metadata
+               from transitive dependencies). Requires `deps`.
 manifest_files: Optional parameter. List of manifest files whose entries should
                 be added to the import map. Each `&lt;import_path_prefix&gt;/&lt;file&gt;`
                 (or `&lt;file&gt;`) entry is mapped to `&lt;serve_path_prefix&gt;/&lt;file&gt;`
@@ -636,7 +696,7 @@ generate_import_map(&quot;generate_import_map&quot;) {
 more info (internal only).</p>
 <p>The flow diagram below shows a high level view of how a typical modern
 user-facing WebUI is being built.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/18e25a0639a05d3a8a1ee791a8fa7d5038823a24/docs/webui/images/webui_build_pipeline.png" alt="WebUI build pipeline flow diagram"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/c30bd2f059ca273e644b0e915dbf8c5b38e1720a/docs/webui/images/webui_build_pipeline.png" alt="WebUI build pipeline flow diagram"></p>
 <p>This umbrella rule captures the most common WebUI build pipeline configuration
 and aims to hide the complexity of having to define all previously described
 rules directly. Using build_webui() is the recommended approach for most modern
@@ -645,6 +705,9 @@ user-facing WebUIs that use WebComponents+TypeScript+Mojo.</p>
 rules described earlier.</p>
 <p>Under the cover, build_webui() defines the following targets</p>
 <ol>
+<li><code>preprocess_if_expr(&quot;preprocess_entrypoint_html_files&quot;)</code></li>
+<li><code>generate_import_map(&quot;generate_import_map&quot;)</code></li>
+<li><code>preprocess_if_expr(&quot;preprocess_static_files&quot;)</code></li>
 <li><code>preprocess_if_expr(&quot;preprocess_ts_files&quot;)</code></li>
 <li><code>preprocess_if_expr(&quot;preprocess_html_css_files&quot;)</code></li>
 <li><code>create_js_source_maps(&quot;create_source_maps&quot;)</code></li>
@@ -657,6 +720,7 @@ rules described earlier.</p>
 <li><code>stylelint(&quot;lint_css&quot;)</code></li>
 <li><code>group(&quot;lint&quot;)</code></li>
 <li><code>merge_js_source_maps(&quot;merge_source_maps&quot;)</code></li>
+<li><code>generated_file(&quot;build_manifest&quot;)</code></li>
 <li><code>bundle_js(&quot;build_bundle&quot;)</code></li>
 <li><code>minify_js(&quot;build_min_js&quot;)</code></li>
 <li><code>generate_code_cache(&quot;build_code_cache&quot;)</code></li>
@@ -667,11 +731,26 @@ rules described earlier.</p>
 </ol>
 <p>Some targets are only conditionally defined based on <code>build_webui()</code> input
 parameters.</p>
-<p>Only <code>:build_ts</code>, <code>:resources</code>, <code>:build_grdp</code> and <code>:build_zip</code> targets are
-public and can be referred to from other parts of the build.</p>
+<p>Only <code>:build_ts</code>, <code>:build_manifest</code> (when <code>ts_composite = true</code>), <code>:resources</code>,
+<code>:build_grdp</code>, <code>:build_zip</code>, and (when <code>generate_code_cache = true</code>)
+<code>:code_cache_resources</code>, <code>:code_cache_resources_pak</code>, <code>:build_code_cache_grdp</code>,
+and <code>:build_code_cache</code> are public and can be referred to from other parts of
+the build. Note that with <code>generate_grdp = true</code>, <code>:build_code_cache_grdp</code> only
+depends on <code>:build_code_cache_manifest</code>, so consumers of
+<code>:build_code_cache_grdp</code> must also depend on <code>:build_code_cache</code> directly
+(e.g. via <code>pak_deps</code>) to pull in the generated <code>.code_cache</code> files.</p>
 <h4 id="arguments-16"><strong>Arguments</strong></h4>
 <pre>
 List of files params:
+entrypoint_html_files: Optional parameter (required when |mojo_deps| is
+                       specified and |generate_grdp| is false). List of
+                       entrypoint HTML files for the WebUI. Preprocessed via
+                       preprocess_if_expr() and passed to generate_import_map()
+                       to inject an import map (and generate test_loader.html).
+                       Cannot be used when |generate_grdp| is true or when
+                       |grd_resource_path_prefix| is set, and must not overlap
+                       with |static_files|.
+
 static_files: Optional parameter. List of
               1) non Web Component HTML/CSS files (don't confuse with
                  |css_files| below). These are passed to preprocess_if_expr()
@@ -718,6 +797,16 @@ mojo_base_path: Specifies the directory under which Mojo files will be served at
                 served from
                 'chrome://&lt;webui_name&gt;/mojom-webui/foo.mojom-webui.js'.
 
+mojo_deps: List of webui_mojo_library() targets for mojom targets using
+           `webui_module_path = &quot;REPO_PATHS&quot;`. Automatically wires TypeScript
+           dependencies, path mappings, Rollup external paths (when bundled),
+           import map entries (when unbundled), and GRD resources (for unbundled
+           non-grdp builds) for the specified libraries and their transitive
+           Mojo dependencies. Mutually exclusive with |mojo_files|,
+           |mojo_files_deps|, |mojo_base_path|, and |generate_zip|. When
+           |generate_grdp| is false, requires |entrypoint_html_files| and cannot
+           be used with |grd_resource_path_prefix|. Optional parameter.
+
 TypeScript (ts_library()) related params:
 ts_composite: See |composite| in ts_library(). Defaults to false, optional.
 ts_out_dir: See |out_dir| in ts_library(). Optional parameter, defaults
@@ -752,7 +841,12 @@ optimize_webui_host: See |host| in bundle_js().
 optimize_webui_excludes: See |excludes| in bundle_js(). Optional.
 optimize_webui_external_paths: See |external_paths| in optimize_webui().
                                Optional.
-optimize_webui_in_files: See |js_module_in_files| in bundle_js().
+optimize_webui_in_files: See |js_module_in_files| in bundle_js(). For bundled
+                         UIs whose tests use `webui_deps`, specify
+                         `optimize_webui_*` params unconditionally (outside
+                         `if (optimize)`) so `:build_manifest` still restricts
+                         exports to the barrel files when
+                         `optimize_webui = false`.
 generate_code_cache: Specifies whether code cache resources should be generated
                      for the minified files. Use
                      `generate_code_cache = enable_webui_generate_code_cache` to
@@ -776,8 +870,21 @@ grd_prefix: See |grd_prefix| in generate_grd(). Required parameter.
 grd_resource_path_prefix: See |resource_path_prefix| in generate_grd() and
                           |grd_resource_path_prefix| in generate_zip(). Optional
                           parameter.
+import_map_serve_prefix: Optional URL prefix (ending with `/`, e.g.
+                         `&quot;//resources/cr_elements/&quot;` or `&quot;/shared/settings/&quot;`)
+                         under which this shared library's compiled JS files are
+                         served at runtime. Attaches
+                         `webui_import_map_entries` GN metadata to `:build_ts`
+                         mapping `&lt;repo_dir&gt;/` to this prefix so consuming
+                         WebUIs automatically include it in their import map.
+                         Requires `ts_composite = true` and cannot be used with
+                         `entrypoint_html_files`.
 html_to_wrapper_template: See |template| in html_to_wrapper().
-html_to_wrapper_scheme: See |scheme| in html_to_wrapper().
+html_to_wrapper_scheme: See |scheme| in html_to_wrapper(). Cannot be
+                        'repo_paths' or specified alongside
+                        `entrypoint_html_files` (which automatically passes
+                        `scheme = &quot;repo_paths&quot;` to both html_to_wrapper()
+                        and css_to_wrapper()).
 extra_grdp_deps: List of external generate_grd() targets that generate .grdp
                  files. These will be included in the final generated
                  resources.grd file. Optional parameter.
@@ -851,7 +958,7 @@ build_webui(&quot;build&quot;) {
 <h3 id="build_webui_tests"><strong>build_webui_tests</strong></h3>
 <p>The flow diagram below shows a high level view of how a typical modern user-facing
 WebUI&#39;s tests are built.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/18e25a0639a05d3a8a1ee791a8fa7d5038823a24/docs/webui/images/webui_build_pipeline_tests.png" alt="WebUI tests build pipeline flow diagram"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/c30bd2f059ca273e644b0e915dbf8c5b38e1720a/docs/webui/images/webui_build_pipeline_tests.png" alt="WebUI tests build pipeline flow diagram"></p>
 <p>This umbrella rule captures the most common WebUI test build pipeline
 configuration and aims to hide the complexity of having to define multiple other
 targets directly. Using build_webui_tests() is the recommended approach for most
@@ -890,8 +997,16 @@ ts_tsconfig_base: See |tsconfig_base| in ts_library(). Optional parameter. If
                   '//chrome/test/data/webui/tsconfig_base.json' is used.
 ts_composite: See |composite| in ts_library(). Defaults to false, optional.
 ts_definitions: See |definitions| in ts_library(). Optional parameter.
-ts_deps: See |deps| in ts_library(). Required parameter.
+ts_deps: See |deps| in ts_library(). Optional parameter.
 ts_path_mappings: See |path_mappings| in ts_library(). Optional parameter.
+webui_deps: List of build_webui() `:build_manifest` targets used by the tests.
+            Automatically wires each target's `:build_ts` dependency and
+            exports manifest into TypeScript path mappings. Bundled UIs should
+            specify `optimize_webui_*` params unconditionally (outside
+            `if (optimize)`) so `:build_manifest` restricts exports even when
+            `optimize_webui = false`. Optional parameter.
+mojo_deps: List of webui_mojo_library() targets used by the tests. Optional
+           parameter.
 
 Grit (generate_grd()) related params:
 resource_path_prefix: See |resource_path_prefix| in generate_grd(). Optional
@@ -927,132 +1042,6 @@ build_webui_tests(&quot;build&quot;) {
   ts_deps = [
     &quot;//chrome/browser/resources/settings:build_ts&quot;,
   ]
-}</pre>
-<h2 id="example-build-configurations">Example build configurations</h2>
-<h3 id="simple-ui-with-no-web-components"><strong>Simple UI with no web components</strong></h3>
-<pre>This UI has only a single checked in TypeScript file, my_debug_page.ts, and a
-checked in HTML file my_debug_page_index.html that imports the compiled JS
-file using a script tag with `src=&quot;my_debug_page.js&quot;` Neither of these files
-use any `&lt;if expr&gt;`.</pre>
-<h4 id="buildgn-file"><strong>BUILD.gn file</strong></h4>
-<pre data-language="python">import(&quot;//chrome/common/features.gni&quot;)
-import(&quot;//tools/grit/grit_rule.gni&quot;)
-import(&quot;//tools/typescript/ts_library.gni&quot;)
-import(&quot;//ui/webui/resources/tools/generate_grd.gni&quot;)
-
-# This UI has only a single TypeScript input file that does not define a Web
-# Component. TS compiler will write out &quot;$target_gen_dir/tsc/my_debug_page.js&quot;.
-ts_library(&quot;build_ts&quot;) {
-  root_dir = &quot;.&quot;
-  out_dir = &quot;$target_gen_dir/tsc&quot;
-  in_files = [ &quot;my_debug_page.ts&quot; ]
-  deps = [ &quot;//ui/webui/resources/js:build_ts&quot; ]
-}
-
-# Both the HTML file and the JS file created by ts_library need to be listed in
-# the grd. The JS file is already listed in the build_ts.manifest generated by
-# ts_library(). Pass the HTML file via |input_files|.
-generate_grd(&quot;build_grd&quot;) {
-  deps = [ &quot;:build_ts&quot; ]
-  grd_prefix= &quot;my_debug_page&quot;
-  out_grd = &quot;$target_gen_dir/resources.grd&quot;
-  input_files = [ &quot;my_debug_page_index.html&quot; ]
-  input_files_base_dir = rebase_path(&quot;.&quot;, &quot;//&quot;)
-  manifest_files = filter_include(get_target_outputs(&quot;:build_ts&quot;), [ &quot;*_manifest.json&quot; ])
-}
-
-# Create the pak, header, and resource map files.
-grit(&quot;resources&quot;) {
-  defines = chrome_grit_defines
-
-  # This arguments is needed since the grd is generated at build time.
-  enable_input_discovery_for_gn_analyze = false
-  source = &quot;$target_gen_dir/resources.grd&quot;
-  deps = [ &quot;:build_grd&quot; ]
-  outputs = [
-    &quot;grit/my_debug_page_resources.h&quot;,
-    &quot;grit/my_debug_page_resources_map.cc&quot;,
-    &quot;grit/my_debug_page_resources_map.h&quot;,
-    &quot;my_debug_page_resources.pak&quot;,
-  ]
-  output_dir = &quot;$root_gen_dir/chrome&quot;
-}</pre>
-<h3 id="ui-with-native-web-components"><strong>UI with Native Web Components</strong></h3>
-<pre>This UI has a top level TypeScript file that imports a single native Web
-Component, my_debug_app.ts. It has a corresponding HTML file for the app and a
-HTML file for the top level index. None of these files use any `&lt;if expr&gt;`.</pre>
-<h4 id="buildgn-file-1"><strong>BUILD.gn file</strong></h4>
-<pre data-language="python">import(&quot;//chrome/common/features.gni&quot;)
-import(&quot;//tools/grit/grit_rule.gni&quot;)
-import(&quot;//tools/typescript/ts_library.gni&quot;)
-import(&quot;//ui/webui/resources/tools/generate_grd.gni&quot;)
-import(&quot;//tools/polymer/html_to_wrapper.gni&quot;)
-
-# Generate the wrapper file. This UI is using native Web Components (not Lit),
-# so it needs to set the |template| argument.
-html_to_wrapper(&quot;html_wrapper_files&quot;) {
-  in_files = [ &quot;my_debug_app.html&quot; ]
-  template = &quot;native&quot;
-}
-
-# Copy the checked-in files to the same directory. This is needed so that the
-# TypeScript compiler can find all the files in the expected location.
-copy(&quot;copy_files&quot;) {
-  sources = [
-    &quot;my_debug_app.ts&quot;,
-    &quot;my_debug_page.ts&quot;,
-  ]
-  outputs = [ &quot;$target_gen_dir/{{source_file_part}}&quot; ]
-}
-
-# This UI has 3 TypeScript input files. One is the generated
-# my_debug_app.html.ts, two are checked in: my_debug_page.ts and
-# my_debug_app.ts. TS compiler will write out:
-# &quot;$target_gen_dir/tsc/my_debug_app.html.js&quot;,
-# &quot;$target_gen_dir/tsc/my_debug_app.js&quot;, and
-# &quot;$target_gen_dir/tsc/my_debug_page.js&quot;.
-ts_library(&quot;build_ts&quot;) {
-  root_dir = target_gen_dir
-  out_dir = &quot;$target_gen_dir/tsc&quot;
-  in_files = [
-    &quot;my_debug_app.ts&quot;,
-    &quot;my_debug_app.html.ts&quot;,
-    &quot;my_debug_page.ts&quot;,
-  ]
-  deps = [ &quot;//ui/webui/resources/js:build_ts&quot; ]
-  extra_deps = [
-    &quot;:copy_files&quot;,
-    &quot;:html_wrapper_files&quot;,
-  ]
-}
-
-# The HTML file and the JS files created by ts_library need to be listed in
-# the grd. The JS files are already listed in the build_ts.manifest generated by
-# ts_library(). Pass the HTML file via |input_files|.
-generate_grd(&quot;build_grd&quot;) {
-  deps = [ &quot;:build_ts&quot; ]
-  grd_prefix= &quot;my_debug_page&quot;
-  out_grd = &quot;$target_gen_dir/resources.grd&quot;
-  input_files = [ &quot;my_debug_page_index.html&quot; ]
-  input_files_base_dir = rebase_path(&quot;.&quot;, &quot;//&quot;)
-  manifest_files = filter_include(get_target_outputs(&quot;:build_ts&quot;), [ &quot;*_manifest.json&quot; ])
-}
-
-# Create the pak, header, and resource map files.
-grit(&quot;resources&quot;) {
-  defines = chrome_grit_defines
-
-  # This arguments is needed since the grd is generated at build time.
-  enable_input_discovery_for_gn_analyze = false
-  source = &quot;$target_gen_dir/resources.grd&quot;
-  deps = [ &quot;:build_grd&quot; ]
-  outputs = [
-    &quot;grit/my_debug_page_resources.h&quot;,
-    &quot;grit/my_debug_page_resources_map.cc&quot;,
-    &quot;grit/my_debug_page_resources_map.h&quot;,
-    &quot;my_debug_page_resources.pak&quot;,
-  ]
-  output_dir = &quot;$root_gen_dir/chrome&quot;
 }</pre>
 <div class="_attribution">
   <p class="_attribution-p">

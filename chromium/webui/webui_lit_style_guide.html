@@ -3,7 +3,9 @@
 <p>This style guide outlines coding standards and best practices for Chromium WebUI
 development with Lit. These guidelines are intended to ensure code quality,
 consistency, and performance across the codebase. They supplement the
-<a href="https://github.com/chromium/chromium/blob/HEAD/styleguide/web/web.md">Chromium Web Development Style Guide</a>.</p>
+<a href="https://github.com/chromium/chromium/blob/HEAD/styleguide/web/web.md">Chromium Web Development Style Guide</a>. For details
+on Chromium WebUI&#39;s Lit customizations (<code>CrLitElement</code>, file layout, <code>accessor</code>,
+and i18n markers), see <a href="webui_using_lit">Using Lit in Chromium WebUI Development</a>.</p>
 <h2 id="crlitelement-subclass-guidelines-ts">CrLitElement Subclass Guidelines (.ts)</h2>
 <p>A Lit element class definition should have the following structure.</p>
 <pre data-language="ts">// my_button.ts example contents
@@ -278,10 +280,9 @@ name for consistency. Nested loops may use specific names to avoid confusion.</p
 <pre data-language="ts">${this.items.map(item =&gt; html`...`)}</pre>
 <h3 id="formatting">Formatting</h3>
 <p>A <a href="https://github.com/chromium/chromium/blob/HEAD/ui/webui/resources/tools/lit_template_formatter/README.md">Lit template formatter</a>
-is currently being rolled out on an opt-in basis to format <code>.html.ts</code> template
-files via <code>git cl format</code>. Developers can either opt in for their folders (by
-adding a <code>.style.lit_template_formatter</code> file to the folder) or run the
-formatter manually on individual <code>.html.ts</code> files:</p>
+runs automatically by default to format <code>.html.ts</code> template files via
+<code>git cl format</code>. Developers can also run the formatter manually on individual
+<code>.html.ts</code> files:</p>
 <pre data-language="bash">./third_party/node/linux/node-linux-x64/bin/node \
   ui/webui/resources/tools/lit_template_formatter/main.js &lt;path/to/file.html.ts&gt;</pre>
 <h3 id="templatized-ui-elements">Templatized UI elements</h3>
@@ -404,6 +405,118 @@ interface.</p>
 
 // Later in your code
 const button = this.$.submitButton;</pre>
+<h2 id="styles-css">Styles (.css)</h2>
+<ul>
+<li>Scope component-specific CSS variables to <code>:host</code> in the component&#39;s <code>.css</code>
+file rather than defining them on <code>:root</code> in the outer page stylesheet.</li>
+<li>Keep the outer page stylesheet minimal (e.g., <code>body</code> reset styles) and use
+<code>&lt;link rel=&quot;stylesheet&quot; href=&quot;chrome://resources/css/text_defaults_md.css&quot;&gt;</code>
+in the page&#39;s <code>.html</code> file for base typography instead of defining a custom
+<code>font-family</code>.</li>
+</ul>
+<h2 id="reactive-properties--lifecycle">Reactive Properties &amp; Lifecycle</h2>
+<h3 id="computed-properties-and-derived-state">Computed properties and derived state</h3>
+<p>For cheap derived values used only in the template (and not reflected as
+attributes or bound to other elements), call a <code>protected</code> helper method from
+the template:</p>
+<pre data-language="html">&lt;cr-button ?hidden=&quot;${this.shouldHideButton()}&quot;&gt;Click Me&lt;/cr-button&gt;</pre>
+<pre data-language="ts">protected shouldHideButton(): boolean {
+  return !this.loading &amp;&amp; !this.showingDialog;
+}</pre>
+<p>When derived values are bound to other elements, reflected as attributes, needed
+by other internal logic, or expensive to recompute on every render, compute them
+in <code>willUpdate()</code> when the properties they depend on change, and store them in
+reactive properties:</p>
+<pre data-language="ts">override willUpdate(changedProperties: PropertyValues&lt;this&gt;) {
+  super.willUpdate(changedProperties);
+
+  if (changedProperties.has('value')) {
+    const values = (this.value || '').split(',');
+    this.multipleValues = values.length &gt; 1;
+  }
+}</pre>
+<h3 id="side-effects-and-dom-updates-willupdate-vs-updated">Side effects and DOM updates (<code>willUpdate</code> vs. <code>updated</code>)</h3>
+<p>Split property-change side effects between <code>willUpdate()</code> and <code>updated()</code> based
+on whether they access the DOM:</p>
+<ul>
+<li><strong>Property updates (<code>willUpdate()</code>):</strong> Updates to reactive properties (such as
+clamping values or computing derived state) belong in <code>willUpdate()</code> so that
+resulting template changes are batched into the current update cycle rather
+than triggering a second render.</li>
+<li><strong>DOM queries and mutations (<code>updated()</code>):</strong> Code that measures, queries, or
+directly modifies the element&#39;s DOM belongs in <code>updated()</code>, after rendering
+for the current cycle has completed.</li>
+</ul>
+<pre data-language="ts">override willUpdate(changedProperties: PropertyValues&lt;this&gt;) {
+  super.willUpdate(changedProperties);
+  // Clamp value in willUpdate() so we don't trigger a second update cycle.
+  if (changedProperties.has('min') || changedProperties.has('max') ||
+      changedProperties.has('value')) {
+    this.value = Math.min(Math.max(this.value, this.min), this.max);
+  }
+}
+
+override updated(changedProperties: PropertyValues&lt;this&gt;) {
+  super.updated(changedProperties);
+
+  // Querying and modifying the DOM should happen in updated().
+  if (changedProperties.has('value')) {
+    const demo = this.shadowRoot.querySelector&lt;HTMLElement&gt;('#demo');
+    if (demo) {
+      demo.style.height = `${this.value}px`;
+    }
+  }
+}</pre>
+<h2 id="additional-template-guidance">Additional Template Guidance</h2>
+<h3 id="conditional-rendering-vs-the-hidden-attribute">Conditional rendering vs. the <code>hidden</code> attribute</h3>
+<p>In Lit, conditional rendering (<code>${condition ? html</code>...<code> : &#39;&#39;}</code>) does not incur
+the custom-element overhead of Polymer&#39;s <code>&lt;template is=&quot;dom-if&quot;&gt;</code>. Prefer
+conditional rendering instead of the <code>hidden</code> attribute in most cases.</p>
+<h3 id="data-binding-with-select-elements">Data binding with <code>&lt;select&gt;</code> elements</h3>
+<p>The native <code>&lt;select&gt;</code> element requires a matching <code>&lt;option&gt;</code> to exist when its
+<code>value</code> property is set; otherwise it renders blank. When <code>&lt;option&gt;</code> values are
+populated via Lit bindings, binding <code>.value</code> on <code>&lt;select&gt;</code> can run before the
+<code>&lt;option&gt;</code> values are set, leaving the <code>&lt;select&gt;</code> blank on startup.</p>
+<p>Instead, bind <code>?selected</code> on each <code>&lt;option&gt;</code>:</p>
+<pre data-language="html">&lt;select @change=&quot;${this.onSelectChange}&quot;&gt;
+  &lt;option value=&quot;${MyEnum.FIRST}&quot;
+      ?selected=&quot;${this.isSelected(MyEnum.FIRST)}&quot;&gt;
+    Option 1
+  &lt;/option&gt;
+  &lt;option value=&quot;${MyEnum.SECOND}&quot;
+      ?selected=&quot;${this.isSelected(MyEnum.SECOND)}&quot;&gt;
+    Option 2
+  &lt;/option&gt;
+&lt;/select&gt;</pre>
+<pre data-language="ts">protected isSelected(value: MyEnum): boolean {
+  return value === this.mySelectValue;
+}</pre>
+<h3 id="rendering-lists">Rendering lists</h3>
+<ul>
+<li>For small or bounded lists (e.g. ~100 items), use <code>Array.prototype.map()</code> in
+the template (passing <code>data-index=&quot;${index}&quot;</code> on interactive elements if event
+handlers need the item index via <code>currentTarget.dataset[&#39;index&#39;]</code>).</li>
+<li>For very large lists that require lazy rendering, use <code>cr-infinite-list</code> (with
+built-in focus/keyboard navigation) or <code>cr-lazy-list</code>.</li>
+</ul>
+<h2 id="testing-lit-elements">Testing Lit Elements</h2>
+<p>Setting reactive properties on a Lit element updates the DOM asynchronously, so
+tests must wait for the render cycle to complete before asserting on DOM state:</p>
+<ol>
+<li><strong>Preferred:</strong> <code>await microtasksFinished()</code> from
+<code>chrome://webui-test/test_util.js</code> (allows all pending Lit element updates to
+complete).</li>
+<li><code>await element.updateComplete</code> (waits only for <code>element</code>&#39;s update cycle).</li>
+</ol>
+<pre data-language="ts">myTestElement.invalid = true;
+await microtasksFinished();
+assertTrue(myTestElement.$.input.disabled);</pre>
+<p>*** note
+Note: For many test cases, it is less fragile to wait directly on an expected
+event or <code>TestBrowserProxy.whenCalled(...)</code> call than to rely on generic timing
+helpers like <code>microtasksFinished()</code>. See also
+<a href="testing_webui">Testing WebUI Pages</a>.</p>
+<hr>
 <div class="_attribution">
   <p class="_attribution-p">
     &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>

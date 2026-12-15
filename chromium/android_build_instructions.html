@@ -138,28 +138,16 @@ non-WebView targets.</p>
 arguments passed to <code>siso</code> or <code>ninja</code>.)</p>
 <p>You can get a list of all of the other build targets from GN by running <code>gn ls out/Default</code> from the command line. To compile one, pass the GN label to Ninja
 with no preceding &quot;//&quot; (so, for <code>//chrome/test:unit_tests</code> use <code>autoninja -C out/Default chrome/test:unit_tests</code>).</p>
-<h3 id="multiple-chrome-targets">Multiple Chrome Targets</h3>
-<p>The Google Play Store allows apps to send customized bundles (<code>.aab</code> files)
-depending on the version of Android running on a device. Chrome uses this
-feature to package optimized versions for different OS versions.</p>
-<ol>
-<li><code>chrome_public_bundle</code> &amp; <code>chrome_public_apk</code> (<code>ChromePublic.aab</code>, <code>ChromePublic.apk</code>)<ul>
-<li><code>minSdkVersion=29</code> (Android 10).</li>
-<li>Used for local development.</li>
-<li>WebView packaged independently (<code>system_webview_bundle</code> / <code>system_webview_apk</code>).</li>
-</ul>
-</li>
-<li><code>trichrome_chrome_bundle</code> (<code>TrichromeChrome.aab</code>)<ul>
-<li><code>minSdkVersion=29</code> (Android 10).</li>
-<li>Native code shared with WebView through a &quot;Static Shared Library APK&quot;: <code>trichrome_library_apk</code></li>
-</ul>
-</li>
-</ol>
+<h3 id="chrome-targets">Chrome Targets</h3>
+<p><code>chrome_public_bundle</code> and <code>chrome_public_apk</code> build Chrome as a bundle
+(<code>ChromePublic.aab</code>) and as an APK (<code>ChromePublic.apk</code>). They have
+<code>minSdkVersion=29</code> (Android 10). WebView is packaged independently
+(<code>system_webview_bundle</code> / <code>system_webview_apk</code>).</p>
 <p>*** note
 <strong>Notes:</strong></p>
 <ul>
-<li>These instructions use <code>chrome_public_apk</code>, but any of the other targets can
-be substituted.</li>
+<li>These instructions use <code>chrome_public_apk</code>, but <code>chrome_public_bundle</code> can be
+substituted.</li>
 <li>For more about bundles, see <a href="android_dynamic_feature_modules">android_dynamic feature modules.md</a>.</li>
 <li>For more about native library packaging &amp; loading, see <a href="android_native_libraries">android_native_libraries.md</a>.</li>
 <li>There are closed-source equivalents to these targets (for Googlers), which
