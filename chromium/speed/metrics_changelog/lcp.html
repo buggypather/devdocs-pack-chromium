@@ -1,6 +1,36 @@
 <h1>Largest Contentful Paint Changelog</h1>
 <p>This is a list of changes to <a href="https://web.dev/lcp">Largest Contentful Paint</a>.</p>
 <ul>
+<li>Chrome 160<ul>
+<li>Metric bug fix: Reset text paint timing aggregation across synchronous child frame paints and CSS text clip masks so text is attributed to the correct container (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8808179">8808179</a>).</li>
+<li>Metric bug fix: Retain element and media timing references between paint and presentation so attached image and video candidates whose media source changes mid-frame are not dropped (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8813257">8813257</a>).</li>
+<li>Metric bug fix: Preserve Android WebView default video poster suppression when a <code>&lt;video&gt;</code> element is adopted into another document (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8804264">8804264</a>).</li>
+<li>Metric definition improvement: Use <code>SurfaceControl</code> completion callbacks for more accurate presentation timestamps on Android WebView (no CrUX impact) (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8816065">8816065</a>).</li>
+</ul>
+</li>
+<li>Chrome 159<ul>
+<li>Metric bug fix: Clear buffered paint timing and LCP state when a same-origin navigation reuses an initial empty <code>about:blank</code> document&#39;s <code>Window</code> (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8688069">8688069</a>).</li>
+</ul>
+</li>
+<li>Chrome 158<ul>
+<li>Metric bug fix: Return <code>null</code> from <code>LargestContentfulPaint.element</code> if the element belongs to or was adopted into a different document (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8575497">8575497</a>).</li>
+</ul>
+</li>
+<li>Chrome 157<ul>
+<li>Metric bug fix: Fix removal tracking for CSS pseudo-element background images so removed pseudo-element images are not leaked or reused as stale LCP candidates (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8490990">8490990</a>).</li>
+</ul>
+</li>
+<li>Chrome 156<ul>
+<li>Metric definition improvement: <a href="2026_10_lcp_soft_navigations">Bypass LCP and <code>InteractionContentfulPaint</code> minimum entropy check for non-CORS cross-origin images</a></li>
+<li>Metric definition improvement: <a href="2026_10_lcp_soft_navigations">Exclude Android WebView default video poster images from Paint Timing</a></li>
+<li>Metric bug fix: Stop exposing pseudo-elements through <code>LargestContentfulPaint.element</code> (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8545831">8545831</a>; backported to Chrome 156 starting in <code>156.0.8078.42</code> via <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8583283">8583283</a> and ChromeOS Chrome 150 LTS <code>150.0.7871.287</code> via <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8595540">8595540</a>).</li>
+<li>Metric bug fix: Defer reporting content previously ignored under <code>opacity: 0</code> on the document root until the start of paint so nodes removed before painting are not reported (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8464216">8464216</a>).</li>
+</ul>
+</li>
+<li>Chrome 154<ul>
+<li>Metric bug fix: Ignore out-of-lifecycle paints (such as printing and drag-image rendering) during paint timing so they do not emit spurious LCP candidates (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8262301">8262301</a>).</li>
+</ul>
+</li>
 <li>Chrome 153<ul>
 <li>Metric bug fix: Fixed race conditions in presentation timestamp attribution for animated images and first video frames (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8178904">8178904</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8177704">8177704</a>).</li>
 </ul>
@@ -15,7 +45,7 @@
 </ul>
 </li>
 <li>Chrome 145<ul>
-<li>Launch feature: Shipped <code>PaintTimingMixin</code> exposing standard paint timing properties across entry types (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7224616">7224616</a>).</li>
+<li>Launch feature: <a href="2026_02_fcp_lcp_loaf">Ship PaintTimingMixin exposing paintTime and presentationTime</a></li>
 </ul>
 </li>
 <li>Chrome 144<ul>

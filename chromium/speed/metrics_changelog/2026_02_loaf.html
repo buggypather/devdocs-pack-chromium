@@ -1,0 +1,20 @@
+<h1>Long Animation Frames Changes in Chrome 145</h1>
+<h2 id="expose-sourcecharposition-for-promise-resolver-script-entries">Expose sourceCharPosition for promise-resolver script entries</h2>
+<p>Chrome 145 populates <code>PerformanceScriptTiming.sourceCharPosition</code> by default for scripts with <code>invokerType</code> set to <code>&quot;resolve-promise&quot;</code> or <code>&quot;reject-promise&quot;</code>.</p>
+<p>Previously, <code>PerformanceScriptTiming.sourceCharPosition</code> always reported <code>-1</code> for promise-resolver entries because capturing source locations on promise resolution was gated behind an experimental flag pending performance optimization. After introducing lazy source-location URL conversion to avoid unnecessary string allocation on hot paths, Chrome now captures and exposes the script character offset for accessible promise resolvers.</p>
+<p>References:</p>
+<ul>
+<li>Source changes: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/7209141">crrev.com/c/7209141</a> (enable by default), <a href="https://chromium-review.googlesource.com/c/chromium/src/+/6060398">crrev.com/c/6060398</a> (implementation), <a href="https://chromium-review.googlesource.com/c/chromium/src/+/6470587">crrev.com/c/6470587</a> (lazy conversion)</li>
+<li>Issue: <a href="https://crbug.com/387412856">crbug.com/387412856</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to LoAF durations or CrUX metrics</strong>: Frame durations, blocking durations, entry counts, and CrUX field scores remain unchanged.</li>
+<li><strong>Improved script attribution in RUM</strong>: RUM tools inspecting <code>&quot;resolve-promise&quot;</code> and <code>&quot;reject-promise&quot;</code> entries in <code>PerformanceLongAnimationFrameTiming.scripts</code> now receive concrete <code>sourceCharPosition</code> offsets (rather than <code>-1</code>) for non-opaque scripts, enabling source-map resolution back to the originating code.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_02_loaf.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_02_loaf.md</a>
+  </p>
+</div>

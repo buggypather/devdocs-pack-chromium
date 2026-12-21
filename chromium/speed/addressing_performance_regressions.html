@@ -8,8 +8,8 @@ Mac, and Linux hardware; see <a href="perf_lab_platforms">list of platforms</a>.
 Often, a performance regression only affects a certain type of hardware or a
 certain operating system, which may be different than what you tested locally
 before landing your CL.</p>
-<p>Each test has an owner, named in
-<a href="https://docs.google.com/spreadsheets/d/1xaAo0_SU3iDfGdqDJZX_jRV0QtkufwHUKH3kQKF3YQs/edit#gid=0">this spreadsheet</a>,
+<p>Each test has an owner, named in the
+<a href="https://github.com/chromium/chromium/blob/HEAD/tools/perf/benchmark.csv">benchmark owner list</a>,
 who you can cc on a performance bug if you have questions.</p>
 <p>(Googlers only) For broad overview of various performance tools available for Chrome and where lab perf fits in, see <a href="http://go/chrome-performance-how">go/chrome-performance-how</a>.</p>
 <h2 id="understanding-the-bisect-results">Understanding the bisect results</h2>
@@ -32,13 +32,13 @@ to go to the Pinpoint Job details page.</p>
 <h3 id="the-job-details-page">The Job details page</h3>
 <p>Clicking the Pinpoint link in the bug comment brings you to the Job details
 page.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/c30bd2f059ca273e644b0e915dbf8c5b38e1720a/docs/speed/images/pinpoint-job-page.png" alt="Pinpoint Job page"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/676fcbb65a30ad03c87083c08383f7163e2501b4/docs/speed/images/pinpoint-job-page.png" alt="Pinpoint Job page"></p>
 <p>Down the left you can see some details about the bisect configuration, including
 the benchmark (<code>loading.desktop</code>) and story (<code>Pantip</code>) that ran, the bot it ran
 on (<code>chromium-rel-mac11-pro</code>), and the metric that was measured
 (<code>cpuTimeToFirstMeaningfulPaint</code>). If you&#39;re not familiar with the benchmark or
 metric, you can cc the
-<a href="https://docs.google.com/spreadsheets/d/1xaAo0_SU3iDfGdqDJZX_jRV0QtkufwHUKH3kQKF3YQs/edit#gid=0">benchmark owner</a>
+<a href="https://github.com/chromium/chromium/blob/HEAD/tools/perf/benchmark.csv">benchmark owner</a>
 to ask for help.</p>
 <p>The graph in the middle of the page shows a summary of the commits that were
 tested across the x-axis and their results on the y-axis. The dots show the
@@ -50,7 +50,7 @@ the current configuration.</p>
 <h3 id="the-alerts-page">The alerts page</h3>
 <p>Comment 1 on the bug will have a link to the perf dashboard graphs for the
 regression. (<code>https://chromeperf.appspot.com/group_report?bug_id=XXX</code>)</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/c30bd2f059ca273e644b0e915dbf8c5b38e1720a/docs/speed/images/dashboard-alerts-page.png" alt="Dashboard Alerts page"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/676fcbb65a30ad03c87083c08383f7163e2501b4/docs/speed/images/dashboard-alerts-page.png" alt="Dashboard Alerts page"></p>
 <p>The graphs will give you an idea how widespread the regression is. The <code>Bot</code>
 column shows all the different bots the regression occurred on, and the
 <code>Test</code> column shows the metrics it regressed on. Often, the same metric
@@ -197,7 +197,7 @@ How many pages regressed? How many platforms?</li>
 </ul>
 </li>
 <li><strong>Is there a more performant way to solve the problem?</strong>
-The <a href="https://docs.google.com/spreadsheets/d/1xaAo0_SU3iDfGdqDJZX_jRV0QtkufwHUKH3kQKF3YQs/edit#gid=0">benchmark owner</a>
+The <a href="https://github.com/chromium/chromium/blob/HEAD/tools/perf/benchmark.csv">benchmark owner</a>
 can generally give you an idea how much work it would take to make a
 similarly-sized performance gain. For example, it might take 1.5
 engineering years to save 3MiB of RAM on Android; could you solve the
@@ -211,7 +211,8 @@ case, you must explain clearly what the issue with the test is, and why you
 believe your change is performance neutral. Please include data from traces
 or other performance tools to clarify your claim.</li>
 </ul>
-<p><strong>In all cases,</strong> make sure to cc the <a href="https://docs.google.com/spreadsheets/d/1xaAo0_SU3iDfGdqDJZX_jRV0QtkufwHUKH3kQKF3YQs/edit#gid=0">benchmark owner</a>
+<p><strong>In all cases,</strong> make sure to cc the
+<a href="https://github.com/chromium/chromium/blob/HEAD/tools/perf/benchmark.csv">benchmark owner</a>
 when writing a justification and WontFix-ing a bug. If you cannot come to an
 agreement with the benchmark owner, you can escalate to <a href="mailto:benhenry@chromium.org">benhenry@chromium.org</a>,
 the owner of speed releasing.</p>

@@ -380,13 +380,13 @@ means an ID that&#39;s globally unique.</p>
 page it is rendering. WebAXObject is the public API wrapper around <a href="https://cs.chromium.org/chromium/src/third_party/blink/renderer/modules/accessibility/ax_object.h">AXObject</a>,
 which is the core class of Blink&#39;s accessibility tree. AXObject is an abstract
 class; the most commonly used concrete subclass of it is <a href="https://cs.chromium.org/chromium/src/third_party/blink/renderer/modules/accessibility/ax_node_object.h">AXNodeObject</a>, which
-wraps a <a href="https://cs.chromium.org/chromium/src/third_party/blink/renderer/core/dom/node.h">Node</a>. In turn, most AXNodeObjects are actually <a href="https://cs.chromium.org/chromium/src/third_party/blink/renderer/modules/accessibility/ax_layout_object.h">AXLayoutObject</a>s,
-which wrap both a <a href="https://cs.chromium.org/chromium/src/third_party/blink/renderer/core/dom/node.h">Node</a> and a <a href="https://cs.chromium.org/chromium/src/third_party/blink/renderer/core/layout/layout_object.h">LayoutObject</a>. Access to the LayoutObject is
+wraps a <a href="https://cs.chromium.org/chromium/src/third_party/blink/renderer/core/dom/node.h">Node</a>, a <a href="https://cs.chromium.org/chromium/src/third_party/blink/renderer/core/layout/layout_object.h">LayoutObject</a>, or both. Access to the LayoutObject is
 important because some elements are only in the AXObject tree depending on their
 visibility, geometry, linewrapping, and so on. There are some subclasses of
-AXLayoutObject that implement special-case logic for specific types of Node.
-There are also other subclasses of AXObject, which are mostly used for testing.</p>
-<p>Note that not all AXLayoutObjects correspond to actual Nodes; some are synthetic
+AXNodeObject that implement special-case logic for specific types of Node.
+There are also other subclasses of AXObject, such as <a href="https://cs.chromium.org/chromium/src/third_party/blink/renderer/modules/accessibility/ax_inline_text_box.h">AXInlineTextBox</a>, which
+represents an inline text box fragment.</p>
+<p>Note that not all AXNodeObjects correspond to actual Nodes; some wrap anonymous
 layout objects which group related inline elements or similar.</p>
 <p>The central class responsible for dealing with accessibility events in Blink is
 <a href="https://cs.chromium.org/chromium/src/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.h">AXObjectCacheImpl</a>, which is responsible for caching the corresponding

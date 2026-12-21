@@ -28,7 +28,7 @@
 <li><strong>WindowMetrics#getBounds()</strong> - bounds of app&#39;s window in screen coordinates (accounts for multi-window mode). Use this API to get window bounds.</li>
 <li><strong><a href="https://source.chromium.org/chromium/chromium/src/+/main:ui/android/java/src/org/chromium/ui/display/DisplayUtil.java">DisplayUtil</a>#getCurrentSmallestScreenWidth()</strong> - Uses Android&#39;s WindowManager#getMaximumWindowMetrics() to determine display width associated with the context provided.</li>
 <li><strong>Configuration#screenWidthDp or screenHeightDp</strong> - For Android V+, it is the same as WindowMetrics. Otherwise, differs from WindowMetrics by not including window insets in measurement. Rounded to the nearest dp rather than px. In multiple-screen scenarios, the width measurement can span screens.<ul>
-<li>Note: Configuration#smallestScreenWidthDp is overridden to display width for all activities that extend <a href="https://source.chromium.org/chromium/chromium/src/+/main:chrome/android/java/src/org/chromium/chrome/browser/ChromeBaseAppCompatActivity.java">ChromeBaseAppCompatActivity</a></li>
+<li>Note: Configuration#smallestScreenWidthDp is overridden to display width for all activities that extend <a href="https://source.chromium.org/chromium/chromium/src/+/main:chrome/browser/android/activity/java/src/org/chromium/chrome/browser/ChromeBaseAppCompatActivity.java">ChromeBaseAppCompatActivity</a></li>
 </ul>
 </li>
 </ul>

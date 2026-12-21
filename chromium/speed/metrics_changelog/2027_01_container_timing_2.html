@@ -1,0 +1,25 @@
+<h1>Container Timing Changes in Chrome 161</h1>
+<h2 id="align-container-timing-image-reporting-with-paint-timing">Align Container Timing image reporting with Paint Timing</h2>
+<p>Chrome 161 moves Container Timing from observing Element Timing to reading directly from Chrome&#39;s shared Paint Timing pipeline. Text reporting is unchanged, while image and video reporting now follows Paint Timing&#39;s shared image-tracking rules:</p>
+<ul>
+<li><strong>Video first frames and broken images</strong>: The first painted frame of a <code>&lt;video&gt;</code> element now counts toward container timing, and broken images are dropped.</li>
+<li><strong>Hidden-document reveals</strong>: When an <code>&lt;html&gt;</code> element transitions from <code>opacity: 0</code> to visible, only the largest previously ignored image counts, matching existing text behavior.</li>
+<li><strong>Document background images</strong>: A <code>&lt;body&gt;</code> background image (when <code>&lt;html&gt;</code> has its own background) and <code>&lt;body&gt;</code> or <code>&lt;html&gt;</code> pseudo-element background images are no longer reported.</li>
+<li><strong>Initially invisible images</strong>: An image painted with no visible area is no longer consumed with an empty rectangle; it counts once it becomes visible.</li>
+</ul>
+<p>References:</p>
+<ul>
+<li>Source change: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8802118">crrev.com/c/8802118</a></li>
+<li>Issue: <a href="https://crbug.com/559075199">crbug.com/559075199</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field scores</strong>: Container Timing is an experimental / Origin Trial API and does not affect CrUX Core Web Vitals.</li>
+<li><strong>Updated image and video reporting in RUM</strong>: Enrolled origins may see new <code>PerformanceContainerTiming</code> entries for first <code>&lt;video&gt;</code> frames and images that start invisible before becoming visible. Broken images, non-largest images revealed when <code>&lt;html&gt;</code> leaves <code>opacity: 0</code>, <code>&lt;body&gt;</code> background images when <code>&lt;html&gt;</code> has its own background, and <code>&lt;body&gt;</code> or <code>&lt;html&gt;</code> pseudo-element background images no longer trigger entries, which can lower reported <code>size</code> or change <code>lastPaintedElement</code> on affected containers.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2027_01_container_timing_2.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2027_01_container_timing_2.md</a>
+  </p>
+</div>

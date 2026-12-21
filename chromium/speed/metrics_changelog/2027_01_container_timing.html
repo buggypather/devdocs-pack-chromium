@@ -1,0 +1,59 @@
+<h1>Container Timing Changes in Chrome 160</h1>
+<h2 id="attribute-paints-and-create-performancecontainertiming-entries-at-paint-time">Attribute paints and create PerformanceContainerTiming entries at paint time</h2>
+<p>Chrome 160 moves Container Timing paint attribution and <code>PerformanceContainerTiming</code> entry creation from presentation time to paint time, matching Element Timing and the updated <a href="https://github.com/w3c/container-timing/pull/88">Container Timing specification</a>.</p>
+<p>Previously, paints were attributed through the container tree when presentation feedback arrived, so DOM mutations, attribute edits, or element removals between paint and presentation could alter or drop the entry, and entries captured the <code>navigationId</code> active at presentation rather than paint. Starting in Chrome 160, Chrome resolves container roots, updates painted regions, and creates entries at the end of paint, then fills in <code>paintTime</code>, <code>presentationTime</code>, and the paint-time <code>navigationId</code> when presentation completes. Removing or changing <code>containertiming</code>, or disconnecting a container root after paint, no longer alters entries already created for that paint.</p>
+<p>References:</p>
+<ul>
+<li>Spec discussion and PR: <a href="https://github.com/w3c/container-timing/issues/87">w3c/container-timing#87</a>, <a href="https://github.com/w3c/container-timing/pull/88">w3c/container-timing#88</a></li>
+<li>Source change: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8713905">crrev.com/c/8713905</a></li>
+<li>Issue: <a href="https://crbug.com/535107494">crbug.com/535107494</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field scores</strong>: Container Timing remains an experimental / Origin Trial web-exposed API.</li>
+<li><strong>More accurate RUM entries under dynamic DOM updates</strong>: Container paints committed before a rapid DOM or attribute mutation are now consistently reported with their painted state at paint time instead of being altered or dropped at presentation.</li>
+</ul>
+<hr>
+<h2 id="stop-recording-paints-per-container-root-after-user-input-or-scroll">Stop recording paints per container root after user input or scroll</h2>
+<p>Chrome 160 aligns Container Timing with the <a href="https://github.com/w3c/container-timing/pull/79">specification&#39;s input-stopping behavior</a>: each container root stops recording new paints after the first user input or scroll that occurs following that container root&#39;s first paint.</p>
+<p>Previously, Container Timing continued emitting entries for a container root throughout the lifetime of the page, including for updates caused by later scrolling or user interactions. Starting in Chrome 160:</p>
+<ul>
+<li>Once a user interacts or scrolls after a container root&#39;s first paint, subsequent paints within that container root are ignored.</li>
+<li>Container roots that first paint <em>after</em> an earlier interaction still record normally until the next user input or scroll after their own first paint.</li>
+<li>Paints committed before an input or scroll remain reported even if the frame is presented afterward.</li>
+</ul>
+<p>References:</p>
+<ul>
+<li>Spec discussion and PR: <a href="https://github.com/w3c/container-timing/pull/79">w3c/container-timing#79</a>, <a href="https://github.com/w3c/container-timing/issues/13">w3c/container-timing#13</a></li>
+<li>Source changes: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8631557">crrev.com/c/8631557</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8713907">crrev.com/c/8713907</a></li>
+<li>Issue: <a href="https://crbug.com/469984386">crbug.com/469984386</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics-1">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field scores</strong>: Container Timing is not part of CrUX Core Web Vitals.</li>
+<li><strong>Lower final container paint timestamps and fewer late entries in RUM</strong>: Pages with post-interaction or post-scroll visual updates inside a container will no longer receive late <code>PerformanceContainerTiming</code> entries for that container after user input, bringing container load completion timestamps in line with LCP&#39;s stop-on-input semantics while still supporting containers mounted after earlier interactions.</li>
+</ul>
+<hr>
+<h2 id="restrict-container-roots-to-html-elements-and-align-performancecontainertimingsize-type">Restrict container roots to HTML elements and align PerformanceContainerTiming.size type</h2>
+<p>Chrome 160 makes two WebIDL and specification conformance updates to Container Timing:</p>
+<ul>
+<li><strong>HTML-only container roots</strong>: The <code>containertiming</code> and <code>containertimingignore</code> attributes are now reflected on <code>HTMLElement</code> rather than <code>Element</code>, and <code>PerformanceContainerTiming.rootElement</code> is typed as <code>HTMLElement?</code>. Only HTML elements act as container roots or ignore boundaries (for example, <code>&lt;svg containertiming&gt;</code> is no longer treated as a container root), while SVG and MathML descendants still contribute paints to enclosing HTML container roots (<code>lastPaintedElement</code> remains <code>Element?</code>).</li>
+<li><strong>Integer <code>size</code> type</strong>: <code>PerformanceContainerTiming.size</code> changes from <code>double</code> to <code>unsigned long long</code> in WebIDL and <code>toJSON()</code>, matching the specification and <code>LargestContentfulPaint.size</code>.</li>
+</ul>
+<p>References:</p>
+<ul>
+<li>Specification: <a href="https://w3c.github.io/container-timing/">w3c.github.io/container-timing/</a></li>
+<li>Source changes: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8793434">crrev.com/c/8793434</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8794608">crrev.com/c/8794608</a></li>
+<li>Issues: <a href="https://crbug.com/582381734">crbug.com/582381734</a>, <a href="https://crbug.com/582409899">crbug.com/582409899</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics-2">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field scores</strong>: Container Timing is an experimental / Origin Trial API.</li>
+<li><strong>RUM coverage for non-HTML roots</strong>: Pages that placed <code>containertiming</code> directly on non-HTML elements such as <code>&lt;svg&gt;</code> will no longer receive container entries for those roots; wrap them in an HTML element with <code>containertiming</code> instead. <code>entry.size</code> continues to report the same integer pixel area, now strictly typed as <code>unsigned long long</code>.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2027_01_container_timing.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2027_01_container_timing.md</a>
+  </p>
+</div>

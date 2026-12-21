@@ -1,0 +1,32 @@
+<h1>Long Animation Frames Changes in Chrome 161</h1>
+<h2 id="coarsen-loaf-task-style-and-layout-duration-intervals-at-the-source">Coarsen LoAF task, style, and layout duration intervals at the source</h2>
+<p>Chrome 161 changes how Long Animation Frame (LoAF) duration aggregates are coarsened so that each contributing interval is coarsened before summation, rather than coarsening only the final subtracted or summed duration.</p>
+<p>This applies to <code>PerformanceLongAnimationFrameTiming.blockingDuration</code>, <code>styleDuration</code>, and <code>layoutDuration</code>, as well as <code>PerformanceScriptTiming.forcedStyleAndLayoutDuration</code>, <code>forcedStyleDuration</code>, and <code>forcedLayoutDuration</code>. Chrome also clamps subtracted layout durations at <code>0</code> so independent timestamp coarsening cannot produce negative values.</p>
+<p>References:</p>
+<ul>
+<li>Source changes: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/7800417">crrev.com/c/7800417</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8896270">crrev.com/c/8896270</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field scores</strong>: CrUX Core Web Vitals are unaffected.</li>
+<li><strong>Sub-millisecond rounding adjustments in RUM</strong>: On non-cross-origin-isolated pages, LoAF sub-durations (<code>blockingDuration</code>, <code>styleDuration</code>, <code>layoutDuration</code>, and forced style/layout script durations) may vary slightly at timer-coarsening granularity when accumulated across multiple short intervals, and layout durations are guaranteed never to be negative.</li>
+</ul>
+<hr>
+<h2 id="origin-filter-firstuieventtimestamp-across-local-root-subframes">Origin-filter firstUIEventTimestamp across local-root subframes</h2>
+<p>Chrome 161 gates <code>PerformanceLongAnimationFrameTiming.firstUIEventTimestamp</code> on same-origin access across frames sharing a local root.</p>
+<p>Previously, Chrome stored a single unfiltered UI event timestamp across all frames sharing a local root, allowing documents in one origin to observe <code>firstUIEventTimestamp</code> for a UI event handled by a cross-origin subframe sharing the same renderer process. Starting in Chrome 161, Chrome checks whether the observing window can access the origin of the frame that handled the frame&#39;s first UI event and exposes <code>0</code> when access is denied.</p>
+<p>References:</p>
+<ul>
+<li>Source changes: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8882778">crrev.com/c/8882778</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8896270">crrev.com/c/8896270</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics-1">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field scores or LoAF durations</strong>: Frame <code>duration</code>, <code>blockingDuration</code>, and CrUX INP scores remain unchanged.</li>
+<li><strong>Attribution change in RUM on pages with same-process cross-origin iframes</strong>: When the first UI event in a long animation frame is handled inside an inaccessible cross-origin subframe, <code>PerformanceLongAnimationFrameTiming.firstUIEventTimestamp</code> in the parent (or sibling) frame now reports <code>0</code> instead of the cross-origin frame&#39;s UI event timestamp.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2027_01_loaf.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2027_01_loaf.md</a>
+  </p>
+</div>

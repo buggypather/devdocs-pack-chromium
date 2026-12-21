@@ -98,6 +98,10 @@ in args.gn</li>
 <li>&quot;ASAN&quot;, which means <code>is_asan=true is_debug=false dcheck_always_on=false</code> in
 args.gn</li>
 </ul>
+<p>Some arm64 devices can also catch memory errors in a Release build through the
+Arm Memory Tagging Extension (MTE). We call a Release build that runs with
+memory tagging turned on an &quot;MTE&quot; build, and <code>repro.json</code> names it
+<code>&quot;build&quot;: &quot;mte&quot;</code>.</p>
 <p>Always set <code>dcheck_always_on=false</code> yourself. In a build that is not an official
 build it defaults to <code>true</code>, which turns on DCHECKs in both Chromium and V8.</p>
 <p>We do not build <code>chrome</code> or <code>d8</code> with <code>is_debug=true</code>, and we do not build ASAN
@@ -361,6 +365,11 @@ reproduction system how to reproduce your bug: environment, build, flags, and
 which attached files to use. Follow the format in
 <a href="https://github.com/chromium/chromium/blob/HEAD/agents/skills/vuln-report-check/references/repro_config.md"><code>repro_config.md</code></a>
 exactly.</li>
+<li>Automated reproduction runs Chromium with <code>--disable-field-trial-config</code>.
+Reproduce your bug with this flag before you report it. If the bug needs a
+feature that is off by default, turn it on with <code>--enable-features=</code> and list
+that flag in the <code>flags</code> of &quot;repro.json&quot;. The Non-Bugs entry on experimental
+flags and features does not cover a feature that is in a field trial.</li>
 <li>The issue must not be fixed on HEAD. Providing bisect information on when a bug
 was introduced, or other affected Chrome versions, is useful.</li>
 <li>Do not log <em>anything</em> as part of your proof of concept. If your bug is
@@ -374,7 +383,8 @@ project-specific framework to evaluate severities and we ignore CVSS estimates
 from reporters.</li>
 <li>Do include these sections:<ul>
 <li>Written description of attack steps</li>
-<li>Symbolized ASAN stack trace or DCHECK crash report, if relevant</li>
+<li>Symbolized ASAN stack trace, MTE crash report or DCHECK crash report, if
+relevant</li>
 <li>A short description of the security consequences of the attack, using the
 terms given above</li>
 <li>Which revision, build arguments (args.gn), and command-line flags you
@@ -440,6 +450,15 @@ that runs in the renderer.</p>
 </li>
 <li><p>For bugs that have a demonstration video, a single mp4 file called
 &quot;poc.mp4&quot;.</p>
+</li>
+<li><p>For a controlled read or write proof (<code>--vrp-flags</code>), the four files
+listed in the VRP FAQ under
+<a href="vrp-faq#Demonstrating-controlled-read-or-write">Demonstrating controlled read or write</a>:
+&quot;repro.json&quot; and &quot;poc-asan.html&quot; (or &quot;poc-mte.html&quot; for a crash that
+shows under MTE) for the crash, as in any other report,
+plus &quot;vrp-flag.json&quot; and &quot;poc.html&quot; for the proof. Follow the format in
+<a href="https://github.com/chromium/chromium/blob/HEAD/agents/skills/vuln-report-check/references/vrp_flag.md"><code>vrp_flag.md</code></a>
+exactly.</p>
 </li>
 </ul>
 </li>

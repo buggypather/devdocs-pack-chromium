@@ -126,7 +126,7 @@ mView.setBackgroundColor(
 <p>Most of the features will follow the app-wise night mode control, but some features might require introduction of an independent night mode control. For example, custom tab will not follow the app-wise night mode control, but instead, will respect the night mode settings from the host app. In such cases, you can</p>
 <ol>
 <li>Create your own implementation of <a href="https://cs.chromium.org/chromium/src/chrome/android/java/src/org/chromium/chrome/browser/night_mode/NightModeStateProvider.java"><code>NightModeStateProvider</code></a></li>
-<li>Override <a href="https://cs.chromium.org/chromium/src/chrome/android/java/src/org/chromium/chrome/browser/ChromeBaseAppCompatActivity.java?type=cs&amp;q=createNightModeStateProvider"><code>ChromeBaseAppCompatActivity#createNightModeStateProvier()</code></a></li>
+<li>Override <a href="https://cs.chromium.org/chromium/src/chrome/browser/android/activity/java/src/org/chromium/chrome/browser/ChromeBaseAppCompatActivity.java?type=cs&amp;q=createNightModeStateProvider"><code>ChromeBaseAppCompatActivity#createNightModeStateProvier()</code></a></li>
 <li>Use <a href="https://developer.android.com/reference/android/support/v7/app/AppCompatDelegate.html#setLocalNightMode(int)"><code>AppCompatDelegate#setLocalNightMode()</code></a> to update night mode in the <code>Configuration</code> of the <code>Activity</code></li>
 </ol>
 <div class="_attribution">

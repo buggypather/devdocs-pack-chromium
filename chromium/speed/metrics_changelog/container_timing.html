@@ -1,0 +1,86 @@
+<h1>Container Timing Changelog</h1>
+<p>This is a list of changes to <a href="https://w3c.github.io/container-timing/">Container Timing</a>.</p>
+<ul>
+<li>Chrome 161<ul>
+<li>Metric definition improvement: <a href="2027_01_container_timing_2">Align Container Timing image reporting with Paint Timing</a></li>
+</ul>
+</li>
+<li>Chrome 160<ul>
+<li>Metric definition improvement: <a href="2027_01_container_timing">Attribute paints and create PerformanceContainerTiming entries at paint time</a></li>
+<li>Metric definition improvement: <a href="2027_01_container_timing">Stop recording paints per container root after user input or scroll</a></li>
+<li>Metric definition improvement: <a href="2027_01_container_timing">Restrict container roots to HTML elements and align PerformanceContainerTiming.size type</a></li>
+<li>Metric bug fix: Count <code>container</code> entries dropped when the performance timeline buffer is full in <code>droppedEntriesCount</code> (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8794789">8794789</a>).</li>
+</ul>
+</li>
+<li>Chrome 159<ul>
+<li>Metric definition improvement: Emit <code>PerformanceContainerTiming</code> entries once per presented frame and buffer them regardless of whether a <code>PerformanceObserver</code> is registered (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8677963">8677963</a>).</li>
+<li>Metric bug fix: Drop a container root&#39;s painted region record when the element is disconnected so reinserted roots emit fresh entries (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8677582">8677582</a>).</li>
+<li>Metric definition improvement: Remove the deprecated <code>containertiming-ignore</code> attribute spelling; only <code>containertimingignore</code> is recognized (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8704876">8704876</a>).</li>
+</ul>
+</li>
+<li>Chrome 158<ul>
+<li>Metric bug fix: Return <code>null</code> from <code>PerformanceContainerTiming.rootElement</code> and <code>lastPaintedElement</code> if the node belongs to or was adopted into a different document (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8575497">8575497</a>).</li>
+</ul>
+</li>
+<li>Chrome 155<ul>
+<li>Metric definition improvement: Report the largest element painted since the previous entry (by clipped visual area) in <code>lastPaintedElement</code>, rather than the last element processed (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8274795">8274795</a>).</li>
+</ul>
+</li>
+<li>Chrome 153<ul>
+<li>Metric definition improvement: Change <code>PerformanceContainerTiming.name</code> from <code>&quot;container-paints&quot;</code> to the empty string <code>&quot;&quot;</code> to align with the specification (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8138964">8138964</a>).</li>
+<li>Metric definition improvement: Rename the <code>containertiming-ignore</code> HTML attribute to <code>containertimingignore</code>, deprecating the dashed spelling with a console warning (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8166600">8166600</a>).</li>
+</ul>
+</li>
+<li>Chrome 148<ul>
+<li>Launch feature: Enable third-party Origin Trial support for Container Timing (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7705034">7705034</a>).</li>
+</ul>
+</li>
+<li>Chrome 147<ul>
+<li>Launch feature: <a href="2026_04_container_timing">Enable Origin Trial for Container Timing</a></li>
+</ul>
+</li>
+<li>Chrome 146<ul>
+<li>Metric definition improvement: Report paints of images declared in CSS pseudo-element <code>content</code> properties, attributing <code>lastPaintedElement</code> to the originating element (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/6656960">6656960</a>).</li>
+</ul>
+</li>
+<li>Chrome 145<ul>
+<li>Launch feature: Implement <code>PaintTimingMixin</code> (<code>paintTime</code> and <code>presentationTime</code>) on <code>PerformanceContainerTiming</code> (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7150902">7150902</a>).</li>
+</ul>
+</li>
+<li>Chrome 144<ul>
+<li>Metric definition improvement: Expose <code>rootElement</code> on <code>PerformanceContainerTiming</code> entries (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7150899">7150899</a>).</li>
+<li>Metric definition improvement: Remove <code>containertiming-nesting</code> so nested container roots always propagate paints transparently to ancestor container roots (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7150900">7150900</a>).</li>
+<li>Metric definition improvement: Allow combining <code>containertiming</code> and <code>containertiming-ignore</code> on the same element to record paints for that container while blocking upward propagation to ancestor container roots (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7150901">7150901</a>).</li>
+</ul>
+</li>
+<li>Chrome 142<ul>
+<li>Metric bug fix: Drop existing container timing records when an element&#39;s <code>containertiming</code> attribute is removed or changed to a different identifier (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/6516691">6516691</a>).</li>
+</ul>
+</li>
+<li>Chrome 141<ul>
+<li>Launch feature: Add experimental <code>containertiming-nesting</code> attribute supporting non-propagating, transparent, and shadowed nesting policies (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/6270778">6270778</a>; later removed in Chrome 144).</li>
+</ul>
+</li>
+<li>Chrome 139<ul>
+<li>Launch feature: Add experimental <code>containertiming-ignore</code> attribute to exclude subtrees from ancestor container timing propagation (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/6270777">6270777</a>).</li>
+</ul>
+</li>
+<li>Chrome 137<ul>
+<li>Launch feature: Add <code>buffered: true</code> <code>PerformanceObserver</code> buffering support for <code>container</code> entries (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/6270776">6270776</a>).</li>
+</ul>
+</li>
+<li>Chrome 136<ul>
+<li>Launch feature: Add experimental <code>PerformanceContainerTiming</code> API (<code>entryType: &quot;container&quot;</code>) with image and text paint tracking behind the <code>ContainerTiming</code> experimental flag (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/5713794">5713794</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/6268796">6268796</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/6268797">6268797</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/6268798">6268798</a>).</li>
+</ul>
+</li>
+<li>Chrome 135<ul>
+<li>Launch feature: Introduce the experimental <code>containertiming</code> HTML attribute behind the <code>ContainerTiming</code> flag (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/6268795">6268795</a>).</li>
+</ul>
+</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/container_timing.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/container_timing.md</a>
+  </p>
+</div>

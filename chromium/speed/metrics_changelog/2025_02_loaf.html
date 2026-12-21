@@ -1,0 +1,21 @@
+<h1>Long Animation Frames Changes in Chrome 133</h1>
+<h2 id="measure-loaf-rendering-end-time-before-paint">Measure LoAF rendering end time before paint</h2>
+<p>Chrome 133 updates <code>PerformanceLongAnimationFrameTiming</code> to record the end of a rendering frame before painting, rather than after painting completes. This aligns Chrome with the <a href="https://w3c.github.io/long-animation-frames/#record-rendering-time">W3C Long Animation Frames specification</a>, which defines the rendering update end time before paint.</p>
+<p>As part of this alignment, rendering LoAF entries are queued alongside paint timing updates when frame presentation completes, and their <code>duration</code> is computed as the difference between the coarsened paint timestamp and <code>startTime</code>.</p>
+<p>References:</p>
+<ul>
+<li>Specification: <a href="https://w3c.github.io/long-animation-frames/#record-rendering-time">w3c.github.io/long-animation-frames/#record-rendering-time</a></li>
+<li>Source changes: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/6037616">crrev.com/c/6037616</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/6038116">crrev.com/c/6038116</a></li>
+<li>Issues: <a href="https://crbug.com/379888481">crbug.com/379888481</a>, <a href="https://crbug.com/378827535">crbug.com/378827535</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX Core Web Vitals</strong>: CrUX LCP, INP, CLS, and FCP scores remain unchanged.</li>
+<li><strong>Slightly lower LoAF durations and counts in RUM</strong>: Because paint time is no longer included in a rendering frame&#39;s duration, <code>PerformanceLongAnimationFrameTiming.duration</code> (and <code>blockingDuration</code> when rendering is the longest block) decreases slightly for rendering frames. Borderline frames that previously crossed the 50 ms threshold solely due to paint time will no longer emit <code>&quot;long-animation-frame&quot;</code> entries.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2025_02_loaf.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2025_02_loaf.md</a>
+  </p>
+</div>

@@ -1,8 +1,39 @@
 <h1>Soft Navigation Heuristics Changelog</h1>
 <p>This is a list of changes to <a href="https://developer.chrome.com/docs/web-platform/soft-navigations-experiment">Soft Navigation Heuristics</a>.</p>
 <ul>
+<li><p>Chrome 160</p>
+<ul>
+<li>Metric bug fix: Retain element and media timing references between paint and presentation so <code>InteractionContentfulPaint</code> candidates are not dropped if their node or media source would otherwise be garbage collected before presentation (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8813257">8813257</a>).</li>
+<li>Metric bug fix: Reset text paint timing aggregation across synchronous child frame paints and CSS text clip masks so text is attributed to the correct container (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8808179">8808179</a>).</li>
+<li>Metric bug fix: Preserve Android WebView default video poster suppression when a <code>&lt;video&gt;</code> element is adopted into another document (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8804264">8804264</a>).</li>
+</ul>
+</li>
+<li><p>Chrome 158</p>
+<ul>
+<li>Metric bug fix: Return <code>null</code> from <code>InteractionContentfulPaint.largestContentfulPaint.element</code> if the element belongs to or was adopted into a different document (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8575497">8575497</a>).</li>
+</ul>
+</li>
+<li><p>Chrome 157</p>
+<ul>
+<li>Metric bug fix: Fix removal tracking for CSS pseudo-element background images so removed pseudo-element images do not produce stale <code>InteractionContentfulPaint</code> candidates (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8490990">8490990</a>).</li>
+</ul>
+</li>
+<li><p>Chrome 156</p>
+<ul>
+<li>Metric definition improvement: <a href="2026_10_lcp_soft_navigations">Bypass LCP and <code>InteractionContentfulPaint</code> minimum entropy check for non-CORS cross-origin images</a></li>
+<li>Metric definition improvement: <a href="2026_10_lcp_soft_navigations">Exclude Android WebView default video poster images from Paint Timing</a></li>
+<li>Metric bug fix: Stop exposing pseudo-elements through <code>InteractionContentfulPaint.largestContentfulPaint.element</code> (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8545831">8545831</a>; backported to Chrome 156 starting in <code>156.0.8078.42</code> via <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8583283">8583283</a> and ChromeOS Chrome 150 LTS <code>150.0.7871.287</code> via <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8595540">8595540</a>).</li>
+</ul>
+</li>
+<li><p>Chrome 154</p>
+<ul>
+<li>Metric bug fix: Ignore out-of-lifecycle paints (such as printing and drag-image rendering) during paint timing so they do not emit spurious <code>InteractionContentfulPaint</code> entries (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8262301">8262301</a>).</li>
+</ul>
+</li>
 <li><p>Chrome 151</p>
 <ul>
+<li>Launch feature: <a href="2026_07_soft_navigations">Enable Soft Navigation Heuristics and InteractionContentfulPaint by default</a></li>
+<li>Metric bug fix: Attribute <code>CharacterData</code> mutations (<code>insertData()</code>, <code>appendData()</code>, <code>replaceData()</code>, <code>deleteData()</code>) so <code>&lt;textarea&gt;</code> typing and in-place text edits consistently trigger <code>InteractionContentfulPaint</code> entries (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7997463">7997463</a>).</li>
 <li>Metric bug fix: Directly attribute text node changes instead of marking their parent nodes, avoiding over-attribution of soft navigation paint context to unrelated sibling elements (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7906298">7906298</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/7907938">7907938</a>).</li>
 <li>Other implementation changes:<ul>
 <li>Added UKM collection for prerendered page loads and back-forward cache restores prior to soft navigation detection to improve Core Web Vitals blending (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7888147">7888147</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/7930830">7930830</a>).</li>

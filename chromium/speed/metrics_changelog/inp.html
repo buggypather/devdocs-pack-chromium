@@ -1,6 +1,27 @@
 <h1>Interaction to Next Paint Changelog</h1>
 <p>This is a list of changes to <a href="https://web.dev/inp">Interaction to Next Paint</a>.</p>
 <ul>
+<li><p>Chrome 161</p>
+<ul>
+<li>Metric definition improvement: <a href="2027_01_inp">Compute PerformanceEventTiming duration from coarsened timestamps</a></li>
+<li>Metric bug fix: <a href="2027_01_inp">Stop counting compositor-dropped touchstart events in performance.eventCounts</a></li>
+</ul>
+</li>
+<li><p>Chrome 160</p>
+<ul>
+<li>Metric definition improvement: Use <code>SurfaceControl</code> completion callbacks for more accurate presentation timestamps on Android WebView (no CrUX impact) (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8816065">8816065</a>).</li>
+</ul>
+</li>
+<li><p>Chrome 159</p>
+<ul>
+<li>Metric bug fix: Clear buffered <code>first-input</code> and paint timing state when a same-origin navigation reuses an initial empty <code>about:blank</code> document&#39;s <code>Window</code> (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8688069">8688069</a>).</li>
+</ul>
+</li>
+<li><p>Chrome 158</p>
+<ul>
+<li>Metric bug fix: <a href="2026_11_inp">Attribute pointer and mouse Event Timing entries to the target frame and enforce same-window node exposure</a></li>
+</ul>
+</li>
 <li><p>Chrome 150</p>
 <ul>
 <li>Metric bug fix: Nested clicks (such as <code>&lt;label&gt;</code> clicks forwarding to form controls) assigned <code>interactionId = 0</code> to align with web standards (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7870025">7870025</a>).</li>

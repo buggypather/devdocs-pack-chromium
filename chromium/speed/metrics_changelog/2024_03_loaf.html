@@ -1,0 +1,26 @@
+<h1>Long Animation Frames Changes in Chrome 123</h1>
+<h2 id="launch-long-animation-frames-api">Launch Long Animation Frames API</h2>
+<p>Chrome 123 enables the <a href="https://w3c.github.io/long-animation-frames/">Long Animation Frames (LoAF) API</a> by default, exposing <code>PerformanceLongAnimationFrameTiming</code> (<code>entryType: &quot;long-animation-frame&quot;</code>) and <code>PerformanceScriptTiming</code> (<code>entryType: &quot;script&quot;</code>) entries via <code>PerformanceObserver</code>.</p>
+<p>Unlike the older Long Tasks API, which measures individual main-thread tasks of 50 ms or longer without script attribution, Long Animation Frames measure complete rendering frames (or non-rendering long tasks) that take 50 ms or longer from the start of the first contributing task through the end of the rendering update. Each entry exposes:</p>
+<ul>
+<li>Frame timing breakdowns: <code>startTime</code>, <code>duration</code>, <code>renderStart</code>, <code>styleAndLayoutStart</code>, <code>firstUIEventTimestamp</code>, and <code>blockingDuration</code>.</li>
+<li>Script attribution (<code>scripts</code>): an array of <code>PerformanceScriptTiming</code> entries for scripts lasting at least 5 ms, including <code>invoker</code>, <code>invokerType</code>, <code>executionStart</code>, <code>duration</code>, <code>forcedStyleAndLayoutDuration</code>, <code>pauseDuration</code>, <code>window</code>, <code>windowAttribution</code>, and the split source location attributes <code>sourceURL</code>, <code>sourceFunctionName</code>, and <code>sourceCharPosition</code>.</li>
+</ul>
+<p>References:</p>
+<ul>
+<li>ChromeStatus: <a href="https://chromestatus.com/feature/6118675067699200">chromestatus.com/feature/6118675067699200</a></li>
+<li>Specification: <a href="https://w3c.github.io/long-animation-frames/">w3c.github.io/long-animation-frames/</a></li>
+<li>Source changes: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/5233506">crrev.com/c/5233506</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/5250540">crrev.com/c/5250540</a></li>
+<li>Issues: <a href="https://crbug.com/1392685">crbug.com/1392685</a>, <a href="https://crbug.com/1523675">crbug.com/1523675</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field scores</strong>: Shipping the LoAF API introduces a new web-exposed performance entry type and does not alter CrUX Core Web Vitals (LCP, INP, CLS, or FCP).</li>
+<li><strong>New RUM visibility</strong>: Real User Monitoring (RUM) scripts can observe <code>&quot;long-animation-frame&quot;</code> entries (including <code>buffered: true</code>) on all Chrome users without an Origin Trial token to diagnose slow rendering updates, main-thread congestion, and long-running scripts contributing to poor INP.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2024_03_loaf.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2024_03_loaf.md</a>
+  </p>
+</div>

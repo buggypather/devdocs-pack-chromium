@@ -76,6 +76,11 @@ the handle. The OS chooses display ids, so don&#39;t go looking for displays in
 <td>A move that keeps the activity (same density)</td>
 </tr>
 <tr>
+<td><code>differentDensityFromPrimary()</code></td>
+<td>1920×1080 px at 160 dpi, or 240 dpi if the primary display is at 160 dpi</td>
+<td>A move that recreates the activity (different density)</td>
+</tr>
+<tr>
 <td><code>PHONE_SIZED</code></td>
 <td>1080×2400 px at 420 dpi (about 411×914 dp)</td>
 <td>A display below the 600 dp tablet threshold</td>
@@ -153,6 +158,14 @@ returns the activity in the same task that is resumed on the target display:
 the same instance after a same-density move, or a new one if Chrome recreated
 it after a move to a different density. It waits as <code>waitForTaskOnDisplay</code>
 does. Keep using the returned activity.</p>
+<h3 id="start-a-move-without-waiting-startmovetodisplay">Start a move without waiting: <code>startMoveToDisplay</code></h3>
+<p><code>startMoveToDisplay(Activity, int displayId)</code> and its <code>Rect</code> overload request
+the same move as <code>moveToDisplay</code> and return straight away. Use them when
+something else waits for the result, such as the Trigger of a Public Transit
+Trip, whose Conditions start their timeouts before the Trigger runs. A platform
+exception from the request fails the test at once. An error, or a result on
+another display, that the platform reports later is only logged, so the caller&#39;s
+wait is what fails the test.</p>
 <h3 id="wait-for-a-task-waitfortaskondisplay">Wait for a task: <code>waitForTaskOnDisplay</code></h3>
 <p><code>waitForTaskOnDisplay(int taskId, int displayId)</code> is for a task that something
 else moves. For example, after <code>remove</code> takes a display out from under a window,

@@ -128,25 +128,37 @@ the average length is much smaller than the maximum, use a string pool instead.<
 <code>constexpr</code> array and reference entries by integer offset (<code>uint16_t</code> when the
 pool fits in 64 KiB, <code>uint32_t</code> otherwise).</p>
 <h4 id="existing-base-helpers">Existing <code>//base</code> Helpers</h4>
-<p>Chromium provides two zero-relocation types in <code>//base</code> (intended primarily for
-generated tables):</p>
+<p>Chromium provides three zero-relocation types in <code>//base</code>:</p>
 <ul>
+<li><code>base::StringTable</code>
+(<a href="https://chromium.googlesource.com/chromium/src/+/main/base/strings/string_table.h">//base/strings/string_table.h</a>): packs a
+sequence of <code>char</code> or <code>char16_t</code> strings into a contiguous pool plus an
+<code>N + 1</code> sentinel-offset array (using the smallest unsigned integer that
+holds the pool size), with <code>base::MakeStringTable&lt;kStrings, Proj&gt;()</code>
+for <code>consteval</code> packing, bounds-checked <code>operator[]</code>, and binary-search
+<code>IndexOf()</code> (available when sorted). Best for non-deduplicated
+string tables where callers want <code>std::string_view</code> or <code>std::u16string_view</code>
+in O(1) time.</li>
 <li><code>base::subtle::StringSlice&lt;N, kData&gt;</code>
 (<a href="https://chromium.googlesource.com/chromium/src/+/main/base/strings/string_slice.h">//base/strings/string_slice.h</a>): stores
 <code>{offset, length}</code> using the smallest unsigned integer that holds <code>N</code>
 (<code>uint8_t</code>, <code>uint16_t</code>, or <code>uint32_t</code>) and converts implicitly to
-<code>std::string_view</code>. Best when strings do not need NUL terminators and
-callers want <code>std::string_view</code> in O(1) time.</li>
-<li><code>base::subtle::IndexPointer&lt;T, base&gt;</code>
+<code>std::string_view</code>. Best for deduplicated pools where strings do not need
+NUL terminators and callers want <code>std::string_view</code> in O(1) time.</li>
+<li><code>base::subtle::IndexPointer&lt;kBase&gt;</code>
 (<a href="https://chromium.googlesource.com/chromium/src/+/main/base/memory/index_pointer.h">//base/memory/index_pointer.h</a>): stores an
-<code>unsigned int</code> offset from a static array and converts to <code>const T*</code>. Best
-when callers expect NUL-terminated <code>const char*</code> pointers (or pointers into
-an element pool).</li>
+offset into a static array <code>kBase</code> using the smallest unsigned integer that
+fits <code>std::size(kBase) - 1</code>, with bounds-checked <code>operator*()</code> and implicit
+conversion to <code>const ValueType*</code>. Best when callers expect NUL-terminated
+<code>const char*</code> / <code>const char16_t*</code> pointers (or pointers into an element
+pool).</li>
 </ul>
 <h4 id="hand-written-consteval-two-pass-packing">Hand-Written <code>consteval</code> Two-Pass Packing</h4>
-<p>For checked-in C++ tables or X-macro <code>.inc</code> files, you can pack the pool at
-compile time in two <code>consteval</code> passes: pass 1 computes the exact pool size, and
-pass 2 fills <code>std::array&lt;char, kStringPoolSize&gt;</code> plus an offset array.</p>
+<p>Prefer <code>base::MakeStringTable</code> for standard string tables. When you need
+a custom layout (such as NUL-terminated or deduplicated pools) for checked-in
+C++ tables or X-macro <code>.inc</code> files, you can pack the pool at compile time in two
+<code>consteval</code> passes: pass 1 computes the exact pool size, and pass 2 fills
+<code>std::array&lt;char, kStringPoolSize&gt;</code> plus an offset array.</p>
 <p>Keep the raw pointer table in an anonymous namespace (never with external
 linkage) and reference it only from <code>consteval</code> lambdas or functions so the
 compiler does not emit it into <code>.data.rel.ro</code> (verify with <code>llvm-readelf</code> that

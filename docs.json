@@ -5,10 +5,10 @@
       "name": "Chromium",
       "slug": "chromium",
       "type": "simple",
-      "source_commit": "c30bd2f059ca273e644b0e915dbf8c5b38e1720a",
-      "mtime": 1797298768,
-      "db_size": 7979564,
-      "db_hash": "5d6c324c7de4fcc4",
+      "source_commit": "676fcbb65a30ad03c87083c08383f7163e2501b4",
+      "mtime": 1797866227,
+      "db_size": 8031969,
+      "db_hash": "57d38dfe5930e65b",
       "links": {
         "home": "https://www.chromium.org/developers/",
         "code": "https://chromium.googlesource.com/chromium/src/+/main/docs/"

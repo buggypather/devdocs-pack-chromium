@@ -1,0 +1,39 @@
+<h1>Largest Contentful Paint and Soft Navigation Heuristics Changes in Chrome 156</h1>
+<h2 id="bypass-lcp-and-interactioncontentfulpaint-minimum-entropy-check-for-non-cors-cross-origin-images">Bypass LCP and <code>InteractionContentfulPaint</code> minimum entropy check for non-CORS cross-origin images</h2>
+<p>Chrome 156 limits the Largest Contentful Paint (LCP) and <code>InteractionContentfulPaint</code> low-entropy image filter to resources that pass a CORS same-origin check.</p>
+<p>Since Chrome 112, Chrome ignored low-entropy images (at or below 0.05 bits per pixel, such as solid-color placeholders or simple gradients) when selecting LCP candidates. Because entropy is computed from the encoded image byte size divided by its display area, applying this filter to cross-origin <code>no-cors</code> images could allow a page to infer cross-origin resource sizes by observing whether an image became an LCP candidate.</p>
+<p>Starting in Chrome 156, Chrome applies the minimum entropy check only to CORS-same-origin images and videos. Cross-origin images and videos loaded without CORS bypass the entropy check and remain eligible as LCP and <code>InteractionContentfulPaint</code> candidates regardless of bits per pixel.</p>
+<p>References:</p>
+<ul>
+<li>Source change: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8423520">crrev.com/c/8423520</a></li>
+<li>Issue: <a href="https://crbug.com/502288792">crbug.com/502288792</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>Potential CrUX and RUM LCP / <code>InteractionContentfulPaint</code> shifts on pages with large low-entropy non-CORS cross-origin images</strong>: Sites whose largest cross-origin image is loaded without CORS and has low entropy (&lt;= 0.05 bpp) will now see that image qualify as an LCP and <code>InteractionContentfulPaint</code> candidate in both CrUX/UKM and RUM <code>PerformanceObserver</code>.<ul>
+<li><strong>Decrease (improve)</strong>: If an early-loading large low-entropy cross-origin placeholder or banner now qualifies as LCP instead of a later-loading smaller element, reported LCP decreases.</li>
+<li><strong>Increase (regress)</strong>: If a slow-loading large low-entropy cross-origin image (such as a large simple background graphic) now displaces an earlier text or image candidate, reported LCP increases.</li>
+</ul>
+</li>
+<li><strong>No change for same-origin or CORS-enabled images</strong>: Sites serving same-origin images or cross-origin images with <code>crossorigin</code> / CORS headers continue to apply the existing low-entropy filter and are unaffected.</li>
+</ul>
+<hr>
+<h2 id="exclude-android-webview-default-video-poster-images-from-paint-timing">Exclude Android WebView default video poster images from Paint Timing</h2>
+<p>Chrome 156 excludes Android WebView&#39;s default <code>&lt;video&gt;</code> poster image from Paint Timing, preventing it from being reported as an LCP, <code>InteractionContentfulPaint</code>, or Element Timing candidate.</p>
+<p>Previously, when a <code>&lt;video&gt;</code> element inside Android WebView lacked an explicit <code>poster</code> attribute, WebView painted an internal default poster resource that could qualify as an LCP or <code>InteractionContentfulPaint</code> candidate and expose an internal poster URL. Starting in Chrome 156, Paint Timing filters out default video poster images. Chrome 160 (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8804264">crrev.com/c/8804264</a>) further preserves this suppression when a <code>&lt;video&gt;</code> element is adopted into another document.</p>
+<p>References:</p>
+<ul>
+<li>Source changes: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8422585">crrev.com/c/8422585</a>, <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8804264">crrev.com/c/8804264</a> (adoption follow-up in Chrome 160)</li>
+<li>Issue: <a href="https://crbug.com/497433155">crbug.com/497433155</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics-1">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field scores on Chrome desktop or Android browser</strong>: Chrome&#39;s standard desktop and mobile browsers do not inject WebView default poster images.</li>
+<li><strong>Potential LCP increase (regression) in Android WebView RUM</strong>: On pages rendered in Android WebView where the largest element is a <code>&lt;video&gt;</code> without a <code>poster</code> attribute, <code>LargestContentfulPaint</code> and <code>InteractionContentfulPaint</code> will no longer trigger on the default poster placeholder and will instead wait for the first video frame or another visible element. Reported LCP values may increase while better reflecting actual visible content.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_10_lcp_soft_navigations.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_10_lcp_soft_navigations.md</a>
+  </p>
+</div>

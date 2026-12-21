@@ -1,0 +1,25 @@
+<h1>Interaction to Next Paint Changes in Chrome 158</h1>
+<h2 id="attribute-pointer-and-mouse-event-timing-entries-to-the-target-frame-and-enforce-same-window-node-exposure">Attribute pointer and mouse Event Timing entries to the target frame and enforce same-window node exposure</h2>
+<p>Chrome 158 fixes two cross-frame attribution issues in Event Timing and shared performance entry node exposure:</p>
+<ol>
+<li><strong>Target-frame attribution for subframe pointer and mouse events</strong>: Previously, when a pointer or compatibility mouse event targeted an element inside a same-process child <code>&lt;iframe&gt;</code>, Chrome recorded a <code>PerformanceEventTiming</code> entry on the parent (local-root) frame&#39;s <code>window.performance</code>, with <code>entry.target</code> referencing the child iframe&#39;s DOM node. Starting in Chrome 158, pointer and mouse events dispatched to subframe targets are recorded only against the target element&#39;s own frame.</li>
+<li><strong>Same-window ownership check for exposed DOM nodes</strong>: Chrome now verifies that a node&#39;s document window matches the performance entry&#39;s source window before exposing it, aligning with the <a href="https://wicg.github.io/element-timing/#sec-get-an-element">W3C &quot;get an element&quot; algorithm</a>. If a node belongs to or was adopted into a different document, <code>PerformanceEventTiming.target</code> (as well as <code>LargestContentfulPaint.element</code>, <code>LayoutShiftAttribution.node</code>, <code>PerformanceContainerTiming.rootElement</code> and <code>lastPaintedElement</code>, and <code>PerformanceElementTiming.element</code>) returns <code>null</code>.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li>Specification: <a href="https://wicg.github.io/element-timing/#sec-get-an-element">wicg.github.io/element-timing/#sec-get-an-element</a></li>
+<li>Source change: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8575497">crrev.com/c/8575497</a></li>
+<li>Issues: <a href="https://crbug.com/572682755">crbug.com/572682755</a>, <a href="https://crbug.com/572882344">crbug.com/572882344</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field INP scores</strong>: CrUX and browser-side PageLoad UKM aggregate user interactions across all frames on a page, so page-level CrUX INP scores remain unchanged.</li>
+<li><strong>Coverage shift for main-frame-only RUM observers on pages with same-process iframes</strong>: RUM scripts observing <code>&quot;event&quot;</code> entries only in the top-level <code>window</code> will no longer receive <code>PerformanceEventTiming</code> entries for pointer and mouse interactions targeting same-process child iframes. Those entries now report exclusively to <code>PerformanceObserver</code>s registered inside the target iframe&#39;s <code>window</code>. Sites whose slowest interactions occurred inside same-process iframes may see lower (or fewer) interactions reported by top-level-only RUM scripts, moving RUM closer to strict per-window isolation.</li>
+<li><strong>Attribution metadata</strong>: <code>entry.target</code> (and element/node attribution fields on LCP, CLS, and Container Timing entries) now return <code>null</code> rather than exposing nodes owned by or adopted into another document.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_11_inp.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_11_inp.md</a>
+  </p>
+</div>

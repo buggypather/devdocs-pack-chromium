@@ -1,0 +1,27 @@
+<h1>FCP, LCP, and LoAF Changes in Chrome 145</h1>
+<h2 id="ship-painttimingmixin-exposing-painttime-and-presentationtime">Ship PaintTimingMixin exposing paintTime and presentationTime</h2>
+<p>Chrome 145 enables <a href="https://w3c.github.io/paint-timing/#PaintTimingMixin"><code>PaintTimingMixin</code></a> by default, adding two new timestamp properties across paint-related performance entries:</p>
+<ul>
+<li><code>paintTime</code> (<code>DOMHighResTimeStamp</code>): the interoperable timestamp recorded when the rendering update finishes painting, before compositor presentation.</li>
+<li><code>presentationTime</code> (<code>DOMHighResTimeStamp?</code>): the implementation-specific timestamp when the painted frame is presented on screen (or <code>null</code> when unavailable, such as for non-rendering LoAF entries).</li>
+</ul>
+<p><code>PaintTimingMixin</code> applies to <code>PerformancePaintTiming</code> (<code>first-paint</code> and <code>first-contentful-paint</code>), <code>LargestContentfulPaint</code>, <code>PerformanceLongAnimationFrameTiming</code>, and <code>PerformanceElementTiming</code>.</p>
+<p>Previously, these entries exposed only Chrome&#39;s presentation-based timestamps (<code>startTime</code> or <code>renderTime</code>), making cross-browser comparisons harder when other engines report pre-presentation paint times. Exposing both <code>paintTime</code> and <code>presentationTime</code> gives developers a consistent baseline across browsers while preserving Chrome&#39;s presentation timestamp visibility.</p>
+<p>References:</p>
+<ul>
+<li>ChromeStatus: <a href="https://chromestatus.com/feature/5162859838046208">chromestatus.com/feature/5162859838046208</a></li>
+<li>Source change: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/7224616">crrev.com/c/7224616</a></li>
+<li>Issue: <a href="https://crbug.com/378827535">crbug.com/378827535</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field scores</strong>: CrUX FCP and LCP continue to measure frame presentation timestamps and remain unchanged.</li>
+<li><strong>No change to existing RUM timestamps</strong>: Existing <code>startTime</code>, <code>renderTime</code>, and <code>duration</code> properties on <code>PerformancePaintTiming</code>, <code>LargestContentfulPaint</code>, and <code>PerformanceLongAnimationFrameTiming</code> entries are unchanged.</li>
+<li><strong>New diagnostic granularity in RUM</strong>: RUM scripts can read <code>paintTime</code> and <code>presentationTime</code> directly to compare paint-phase timing across browsers or separate main-thread paint completion from compositor presentation delay.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_02_fcp_lcp_loaf.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_02_fcp_lcp_loaf.md</a>
+  </p>
+</div>

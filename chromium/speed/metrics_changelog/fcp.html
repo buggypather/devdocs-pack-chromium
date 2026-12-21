@@ -1,6 +1,30 @@
 <h1>First Contentful Paint Changelog</h1>
 <p>This is a list of changes to <a href="https://web.dev/fcp">First Contentful Paint</a>.</p>
 <ul>
+<li>Chrome 160<ul>
+<li>Metric definition improvement: Use <code>SurfaceControl</code> completion callbacks for more accurate presentation timestamps on Android WebView (no CrUX impact) (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8816065">8816065</a>).</li>
+</ul>
+</li>
+<li>Chrome 159<ul>
+<li>Metric bug fix: Clear buffered <code>first-paint</code> and <code>first-contentful-paint</code> entries when a same-origin navigation reuses an initial empty <code>about:blank</code> document&#39;s <code>Window</code> (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8688069">8688069</a>).</li>
+</ul>
+</li>
+<li>Chrome 156<ul>
+<li>Metric bug fix: Defer reporting content previously ignored under <code>opacity: 0</code> on the document root until the start of paint so nodes removed before painting do not trigger FCP (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8464216">8464216</a>).</li>
+</ul>
+</li>
+<li>Chrome 154<ul>
+<li>Metric bug fix: Ignore out-of-lifecycle paints (such as printing and drag-image rendering) during paint timing so they do not trigger FCP (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8262301">8262301</a>).</li>
+</ul>
+</li>
+<li>Chrome 145<ul>
+<li>Launch feature: <a href="2026_02_fcp_lcp_loaf">Ship PaintTimingMixin exposing paintTime and presentationTime</a></li>
+</ul>
+</li>
+<li>Chrome 144<ul>
+<li>Metric bug fix: Record FCP for images when document opacity transitions from <code>0</code> to non-zero even after user input, matching text behavior (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7164696">7164696</a>).</li>
+</ul>
+</li>
 <li>Chrome 126<ul>
 <li>Launch feature: <a href="2024_06_inp_lcp_fcp">Enable NewPresentationFeedbackTimeStamps on Mac to improve the accuracy of the frame display time</a></li>
 </ul>

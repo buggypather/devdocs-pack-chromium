@@ -1,0 +1,35 @@
+<h1>Long Animation Frames Changes in Chrome 158</h1>
+<h2 id="expose-styleduration-layoutduration-forcedstyleduration-and-forcedlayoutduration">Expose styleDuration, layoutDuration, forcedStyleDuration, and forcedLayoutDuration</h2>
+<p>Chrome 158 adds four new <code>DOMHighResTimeStamp</code> duration properties by default to break down style recalculation and layout costs separately within Long Animation Frames (LoAF):</p>
+<ul>
+<li>On <code>PerformanceLongAnimationFrameTiming</code>:<ul>
+<li><code>styleDuration</code>: total time spent in rendering-phase style recalculation.</li>
+<li><code>layoutDuration</code>: total time spent in rendering-phase layout.</li>
+</ul>
+</li>
+<li>On <code>PerformanceScriptTiming</code>:<ul>
+<li><code>forcedStyleDuration</code>: time spent in synchronous forced style recalculation during script execution.</li>
+<li><code>forcedLayoutDuration</code>: time spent in synchronous forced layout during script execution.</li>
+</ul>
+</li>
+</ul>
+<p>Previously, developers could only observe the combined start of style and layout (<code>styleAndLayoutStart</code>) on the frame entry and the combined forced cost (<code>forcedStyleAndLayoutDuration</code>) on each script entry, making it difficult to distinguish expensive selector matching / style recalculation from layout thrashing.</p>
+<p>This feature was previously available via an Origin Trial starting in Chrome 148 (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7636809">crrev.com/c/7636809</a>, third-party enabled in <a href="https://chromium-review.googlesource.com/c/chromium/src/+/7666140">crrev.com/c/7666140</a>).</p>
+<p>References:</p>
+<ul>
+<li>Intent to Ship: <a href="https://groups.google.com/a/chromium.org/g/blink-dev/c/jWDYVP9tbgU/m/ia0jxTpZCgAJ">blink-dev thread</a></li>
+<li>Spec PR: <a href="https://github.com/w3c/long-animation-frames/pull/30">w3c/long-animation-frames#30</a></li>
+<li>Source changes: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8579885">crrev.com/c/8579885</a> (enable by default), <a href="https://chromium-review.googlesource.com/c/chromium/src/+/7487373">crrev.com/c/7487373</a> (<code>styleDuration</code> / <code>forcedStyleDuration</code>), <a href="https://chromium-review.googlesource.com/c/chromium/src/+/7544978">crrev.com/c/7544978</a> (<code>layoutDuration</code> / <code>forcedLayoutDuration</code>)</li>
+<li>Issue: <a href="https://crbug.com/476826067">crbug.com/476826067</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field scores or existing LoAF totals</strong>: Existing <code>duration</code>, <code>blockingDuration</code>, <code>styleAndLayoutStart</code>, and <code>forcedStyleAndLayoutDuration</code> values remain unchanged, and CrUX Core Web Vitals are unaffected.</li>
+<li><strong>Richer diagnostic attribution in RUM</strong>: RUM scripts observing <code>&quot;long-animation-frame&quot;</code> entries can now separate style recalculation bottlenecks from layout bottlenecks across both rendering updates and individual long scripts.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_11_loaf.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_11_loaf.md</a>
+  </p>
+</div>

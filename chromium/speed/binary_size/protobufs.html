@@ -12,6 +12,10 @@ serialization tables reference it unconditionally.</p>
 <li><strong>Always use <code>LITE_RUNTIME</code>:</strong> Every <code>.proto</code> shipped in Chrome must set
 <code>option optimize_for = LITE_RUNTIME;</code> (or <code>cc_generator_options = &quot;lite&quot;</code> in
 <a href="https://chromium.googlesource.com/chromium/src/+/main/third_party/protobuf/proto_library.gni"><code>proto_library.gni</code></a> for uneditable third-party protos).</li>
+<li><strong>Enable <code>cc_lite_implicit_weak_field_shards</code> on hub protos (Android):</strong> Lets
+the linker dead-strip unreferenced <code>LITE_RUNTIME</code> submessage classes without
+editing <code>.proto</code> files or altering wire behavior; see
+<a href="#Implicit-Weak-Fields">Implicit Weak Fields</a>.</li>
 <li><strong>Break up cross-platform and test-only protos:</strong> A single top-level
 aggregator message with dozens of feature-specific or platform-specific
 submessages forces the linker to retain every submessage. Fixes include:<ul>
@@ -43,6 +47,48 @@ generates lightweight zero-copy writers with no parsing, lifecycle, or
 default-instance codegen overhead.</li>
 <li><strong>Prune unused fields and submessages:</strong> Only when safety is easy to verify
 (such as strictly write-only messages); see <a href="#Proto-Pruning">Proto Pruning</a>.</li>
+</ul>
+<h2 id="implicit-weak-fields">Implicit Weak Fields</h2>
+<p>Setting <code>cc_lite_implicit_weak_field_shards</code> on a
+<a href="https://chromium.googlesource.com/chromium/src/+/main/third_party/protobuf/proto_library.gni"><code>proto_library</code></a> (or <code>fuzzable_proto_library</code>) passes
+<code>lite_implicit_weak_fields</code> to <code>protoc</code> on non-component, non-Cronet Android
+builds. Official builds emit one <code>.cc</code> translation unit per message (for full
+dead-stripping), while non-official builds cap shard TUs at 10 (merging multiple
+messages per shard) to keep compile times fast while preserving CQ runtime and
+<code>DCHECK</code> test coverage. Instead of referencing submessage globals strongly
+from parent parse and serialization tables, <code>protoc</code> emits weak pointers
+targeting a shared stub (<code>implicit_weak_message_globals</code>) and splits each
+message into its own <code>.cc</code> translation unit. Unreferenced submessage <code>.o</code>
+members in the <code>static_library</code> archive stay unextracted at link time, while
+incoming wire bytes for dropped submessage fields are preserved losslessly as
+raw bytes (avoiding the round-trip corruption hazards of
+<a href="#Why-Pruning-is-a-Bad-Idea-Otherwise">Proto Pruning</a>).</p>
+<h3 id="usage">Usage</h3>
+<ul>
+<li><strong>Transitive <code>deps</code>:</strong> Every non-well-known <code>proto_library</code> in <code>deps</code> must
+also set <code>cc_lite_implicit_weak_field_shards</code> (enforced at <code>gn gen</code> time) so
+strong <code>*_globals_ptr_</code> definitions exist for referenced imported messages.</li>
+<li><strong>Choosing the shard count:</strong> Set <code>cc_lite_implicit_weak_field_shards</code> to at
+least the total number of message/extension shards <code>protoc</code> generates across
+all <code>sources</code> in the target (plus ~10% headroom so small <code>.proto</code> edits do
+not immediately require updating <code>BUILD.gn</code>). To find the initial value, set
+<code>cc_lite_implicit_weak_field_shards = 0</code> and build—<code>protoc_wrapper.py</code> will
+fail with the exact count and a recommended value:</li>
+</ul>
+<pre data-language="gn">proto_library(&quot;my_proto&quot;) {
+  sources = [
+    &quot;hub.proto&quot;,
+    &quot;leaf_a.proto&quot;,
+    &quot;mixed.proto&quot;,
+  ]
+  cc_lite_implicit_weak_field_shards = 40
+}</pre>
+<ul>
+<li><strong>Avoid accidental C++ anchors:</strong> Calling a typed submessage getter (such as
+<code>request.compose()</code>) in shared registration or dispatch code strongly
+references that submessage&#39;s C++ class and pulls it in. Guard platform-only
+registrations or callbacks behind <code>#if BUILDFLAG(...)</code> so unused submessages
+remain unreferenced.</li>
 </ul>
 <h2 id="proto-pruning">Proto Pruning</h2>
 <p><strong>Proto pruning</strong> is removing fields, nested submessages, or unreferenced

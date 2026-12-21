@@ -1,6 +1,10 @@
 <h1>Cumulative Layout Shift Changelog</h1>
 <p>This is a list of changes to <a href="https://web.dev/cls">Cumulative Layout Shift</a>.</p>
 <ul>
+<li>Chrome 158<ul>
+<li>Metric bug fix: Return <code>null</code> from <code>LayoutShiftAttribution.node</code> if the shifted element belongs to or was adopted into a different document (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/8575497">8575497</a>).</li>
+</ul>
+</li>
 <li>Chrome 145<ul>
 <li>Metric definition improvement: <a href="2026_02_cls">Layout Instability attribution reports in CSS pixels</a></li>
 <li>Metric definition improvement: <a href="2026_02_cls">Sort LayoutShift.sources array by per-source impact area</a></li>

@@ -1,0 +1,24 @@
+<h1>Container Timing Changes in Chrome 147</h1>
+<h2 id="enable-origin-trial-for-container-timing">Enable Origin Trial for Container Timing</h2>
+<p>Chrome 147 enables Origin Trial support for the experimental <a href="https://w3c.github.io/container-timing/">Container Timing API</a>.</p>
+<p>Container Timing lets developers measure when an annotated DOM subtree (such as a page section, widget, or UI component) paints its visible content, extending single-element measurement beyond Largest Contentful Paint (LCP) and Element Timing. Sites participating in the Origin Trial can annotate container root elements with the <code>containertiming=&quot;&lt;identifier&gt;&quot;</code> HTML attribute (and opt subtrees out with <code>containertiming-ignore</code>, later renamed to <code>containertimingignore</code>) and observe <code>PerformanceContainerTiming</code> entries via <code>PerformanceObserver</code> with <code>entryType: &quot;container&quot;</code>.</p>
+<p>At Origin Trial launch, each <code>PerformanceContainerTiming</code> entry exposes <code>identifier</code>, <code>rootElement</code>, <code>lastPaintedElement</code>, <code>size</code>, <code>intersectionRect</code>, <code>firstRenderTime</code>, and <code>PaintTimingMixin</code> (<code>paintTime</code> and <code>presentationTime</code>), with <code>buffered: true</code> observer support.</p>
+<p>Third-party Origin Trial support was added in Chrome 148 (<a href="https://chromium-review.googlesource.com/c/chromium/src/+/7705034">crrev.com/c/7705034</a>).</p>
+<p>References:</p>
+<ul>
+<li>ChromeStatus: <a href="https://chromestatus.com/feature/5110962817073152">chromestatus.com/feature/5110962817073152</a></li>
+<li>Specification: <a href="https://w3c.github.io/container-timing/">w3c.github.io/container-timing/</a></li>
+<li>Source change: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/7548784">crrev.com/c/7548784</a></li>
+<li>Issue: <a href="https://crbug.com/382422286">crbug.com/382422286</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX field scores</strong>: Container Timing is an experimental web-exposed API available via Origin Trial or flags and does not affect CrUX Core Web Vitals.</li>
+<li><strong>New RUM capability for enrolled origins</strong>: Sites enrolled in the Container Timing Origin Trial can measure component-level paint completion in the field using <code>PerformanceObserver({ type: &quot;container&quot;, buffered: true })</code>.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_04_container_timing.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_04_container_timing.md</a>
+  </p>
+</div>

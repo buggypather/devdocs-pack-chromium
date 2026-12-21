@@ -338,14 +338,9 @@ lens overlay, compose, find-in-page, etc.<ul>
 <li>For desktop chrome, <code>TabHelpers::AttachTabHelpers</code> will become a
 remove-only method. Clank/WebView may continue to use section 2 of
 <code>TabHelpers::AttachTabHelpers</code> (Clank/WebView only).</li>
-<li>More complex features that also target mobile platforms or other
-supported embedders (e.g. android webview) will continue to use the
-layered components architecture.<ul>
-<li>We defer to //components/OWNERS for expertise and feedback on the
-architecture of these features, and encourage feature-owners to
-proactively reach out to them.</li>
-</ul>
-</li>
+<li>Features that also target other embedders (e.g., Chrome on iOS or
+Android WebView) should follow
+<a href="https://github.com/chromium/chromium/blob/HEAD/components/README.md">//components/README.md</a>.</li>
 <li>Lazy instantiation of <code>content::WebContentsUserData</code> is an
 anti-pattern.</li>
 </ul>
@@ -515,10 +510,18 @@ contains a single <code>ContentsWebView</code>.</li>
 <h2 id="general">General</h2>
 <ul>
 <li>Code unrelated to building a web-browser should not live in //chrome.<ul>
-<li>See <a href="chromeos/code">chromeos/code.md</a> for details on ChromeOS (non-browser) code.</li>
-<li>We may move some modularized x-platform code into //components. The main
-distinction is that ChromeOS can depend on //components, but not on
-//chrome. This will be evaluated on a case-by-case basis.</li>
+<li>See <a href="chromeos/code">chromeos/code.md</a> for details on ChromeOS
+(non-browser) code, which can depend on <code>//components</code> but not
+<code>//chrome</code>.</li>
+</ul>
+</li>
+<li>Cross-embedder code (e.g., shared with Chrome on iOS or Android WebView)
+should follow <a href="https://github.com/chromium/chromium/blob/HEAD/components/README.md">//components/README.md</a>.<ul>
+<li>When an existing <code>//chrome/browser/&lt;feature&gt;</code> service later gains another
+embedder, move its shared logic into <code>//components/</code>, keep factories and
+embedder-specific wiring in <code>//chrome/browser/&lt;feature&gt;</code>, and pass the
+<code>//components/</code> service to callers via constructor dependency injection
+rather than coupling new callers to legacy <code>//chrome</code> targets.</li>
 </ul>
 </li>
 <li>Avoid nested message loops.</li>

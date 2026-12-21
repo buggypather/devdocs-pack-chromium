@@ -21,7 +21,7 @@ it is treated as opaque, zero-sized placeholder type from the perspective of
 the Rust compiler. This means that it must always be behind an indirection (a
 pointer, reference, box, etc.), and the Rust compiler makes no assumptions
 about what it points to.<ul>
-<li>In particular, is it not fundamentally unsound for C++ to mutate an opaque
+<li>In particular, it is not fundamentally unsound for C++ to mutate an opaque
 value while Rust has a reference to it, although you must still be cautious
 of e.g. race conditions.</li>
 </ul>
@@ -46,21 +46,65 @@ functions in a C++ shim file.<ul>
 <li><a href="#safety-considerations">Think carefully</a> about if and how data can be
 shared by C++ and Rust at the same time, as this is a major source of
 potential unsafety.</li>
-<li>List the targets of all C++ headers that a <code>#[cxx::bridge]</code> <code>#include</code>s in
-the <code>deps</code> of the <code>rust_static_library</code>.  <code>cxx</code> doesn&#39;t parse these headers,
-so neither <code>cxx</code> nor a plain <code>gn check</code> reports missing dependencies, and
-missing dependencies can cause flaky builds (e.g. when a generated header
-isn&#39;t generated yet).  To find them, build the target, and then run
-<code>gn check &lt;out_dir&gt; --check-generated //path/to:&lt;target&gt;_cxx_generated</code>
-(<code>gn check</code> skips generated files that don&#39;t exist yet, and it checks the
-generated C++ code only as part of the <code>..._cxx_generated</code> target).</li>
+<li>Declare C++ dependencies of <code>#[cxx::bridge]</code> in <code>cxx_deps</code> (or
+<code>cxx_public_deps</code>) rather than <code>deps</code> (or <code>public_deps</code>); see
+<a href="#gn-dependencies">GN dependencies</a> below.</li>
 </ul>
+<h2 id="gn-dependencies">GN dependencies</h2>
+<p><code>rust_static_library</code> provides separate attributes for C++ targets that are only
+needed by the C++ side of <code>cxx_bindings</code> (see
+<a href="https://chromium.googlesource.com/chromium/src/+/main/build/rust/rust_static_library.gni"><code>//build/rust/rust_static_library.gni</code></a>
+for full reference documentation):</p>
+<ul>
+<li><strong><code>cxx_deps</code></strong>: List the C++ targets that only the C++ side of
+<code>#[cxx::bridge]</code> needs: headers that a bridge <code>include!</code>s, and
+the C++ definitions of any <code>extern &quot;C++&quot;</code> functions.<ul>
+<li>These are only used as dependencies for the C++ side of the bridge,
+meaning that the overall target has fewer deps, enabling more
+parallelism during builds (e.g. see the impact of
+<a href="https://crrev.com/c/8823780">https://crrev.com/c/8823780</a>).</li>
+</ul>
+</li>
+<li><strong><code>cxx_public_deps</code></strong>: Use this instead of <code>public_deps</code> when a C++ target is
+only needed by the C++ side of <code>cxx_bindings</code>, <strong>and</strong> it must be in
+<code>public_deps</code> of <code>&lt;target&gt;_cxx_generated</code> — for example:<ul>
+<li>When the target provides headers that a <code>#[cxx::bridge]</code> <code>include!</code>s and
+<code>check_includes_strict</code> is enabled, or</li>
+<li>When C++ consumers <code>#include</code>-ing <code>.rs.h</code> need that target&#39;s
+<code>public_configs</code> or generated headers, or directly <code>#include</code> headers
+from that target through the <code>rust_static_library</code>.</li>
+</ul>
+</li>
+</ul>
+<p>C++/Rust FFI may sometimes require extra care to avoid circular dependencies.
+If needed, use one of the following techniques for breaking a cycle:</p>
+<ul>
+<li>Use a one-way shim that only uses <code>third_party/rust/cxx/v1/cxx.h</code> and C++
+headers (never <code>.rs.h</code>).  Forward-declare <code>#[cxx::bridge]</code> shared or opaque
+Rust types in the shim header (without <code>#include</code>-ing <code>.rs.h</code>), and place the
+<code>.cc</code> definitions in either a downstream C++ consumer (for example,
+<a href="https://chromium.googlesource.com/chromium/src/+/main/third_party/rust/sfv/v0_16/wrapper/BUILD.gn"><code>//third_party/rust/sfv/v0_16/wrapper</code></a>)
+or a shim <code>source_set</code> that depends on <code>:&lt;target&gt;_cxx_generated_gen</code> (for
+example,
+<a href="https://chromium.googlesource.com/chromium/src/+/main/mojo/public/rust/bindings/BUILD.gn"><code>//mojo/public/rust/bindings</code></a>).</li>
+<li>For cycles between a Rust target and a larger C++ component, see
+<a href="crubit/rust_api_from_cpp#dependency-cycles-and-missing-dependencies"><code>crubit/rust_api_from_cpp.md#dependency-cycles-and-missing-dependencies</code></a>.</li>
+</ul>
+<h3 id="checking-for-missing-c-dependencies">Checking for missing C++ dependencies</h3>
+<p>Missing dependencies can cause flaky builds, because it might try
+to compile a file which relies on generated headers that haven&#39;t
+been created yet. <code>cxx</code> does not parse C++ headers, so neither <code>cxx</code>
+nor a plain <code>gn check</code> reports missing C++ dependencies. To find
+them yourself, build the target and then run:</p>
+<pre data-language="bash">gn check &lt;out_dir&gt; --check-generated //path/to:&lt;target&gt;_cxx_generated</pre>
+<p>(<code>gn check</code> skips generated files that do not exist yet, and it checks the
+generated C++ code only as part of the <code>&lt;target&gt;_cxx_generated</code> target.)</p>
 <h2 id="suggestions">Suggestions</h2>
 <p>These are not necessarily best practices, but take them into consideration when
 designing your bridges.</p>
 <ul>
-<li>If you&#39;re not using a wrapper type, leverage <code>cxx</code>&#39;s [attributes] to generate
-more idiomatic code:<ul>
+<li>If you&#39;re not using a wrapper type, leverage <code>cxx</code>&#39;s
+<a href="https://cxx.rs/attributes.html">attributes</a> to generate more idiomatic code:<ul>
 <li>The <code>Self</code> attribute can attach static functions to existing types.</li>
 <li>The <code>rust_name</code> attribute is useful for translating between naming
 conventions.</li>

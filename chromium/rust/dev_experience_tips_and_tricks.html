@@ -1,31 +1,13 @@
 <h1>Tips and tricks for a nice Rust development experience</h1>
-<h2 id="using-vscode">Using VSCode</h2>
-<ol>
-<li>Ensure you&#39;re using the <code>rust-analyzer</code> extension for VSCode, rather than
-earlier forms of Rust support.</li>
-<li>Run <code>gn</code> with the <code>--export-rust-project</code> flag, such as:
-<code>gn gen out/Release --export-rust-project</code>.</li>
-<li><code>ln -s out/Release/rust-project.json rust-project.json</code></li>
-<li>When you run VSCode, or any other IDE that uses
-<a href="https://rust-analyzer.github.io/">rust-analyzer</a> it should detect the
-<code>rust-project.json</code> and use this to give you rich browsing, autocompletion,
-type annotations etc. for all the Rust within the Chromium codebase.</li>
-<li>Point rust-analyzer to the rust toolchain in Chromium. Otherwise you will
-need to install Rustc in your system, and Chromium uses the nightly
-compiler, so you would need that to match. Add the following to
-<code>.vscode/settings.json</code> in the Chromium checkout (e.g.
-<code>chromium/src/.vscode/settings.json</code>; create the subdirectory and file if
-they do not already exist):<pre>{
-   // The rest of the settings...
-
-   &quot;rust-analyzer.cargo.extraEnv&quot;: {
-     &quot;PATH&quot;: &quot;../../third_party/rust-toolchain/bin:$PATH&quot;,
-   }
-}</pre>
-This assumes you are working with an output directory like <code>out/Debug</code> which
-has two levels; adjust the number of <code>..</code> in the path according to your own
-setup.</li>
-</ol>
+<h2 id="using-rust-analyzer">Using rust-analyzer</h2>
+<p><a href="https://rust-analyzer.github.io/"><code>rust-analyzer</code></a> is the standard language
+server for Rust, providing IDE features like code navigation, autocompletion,
+and inline type hints. Because it&#39;s designed to work
+with Cargo out of the box, using it with Chromium&#39;s GN build takes some extra
+setup, described in
+<a href="https://chromium.googlesource.com/chromium/src/+/main/build/rust/rust_analyzer/README.md">//build/rust/rust_analyzer/README.md</a>.
+The instructions there are for VSCode, though other editors should work as
+well.</p>
 <h2 id="suppressing-unused-code-warnings">Suppressing unused code warnings</h2>
 <p>We don&#39;t want to commit Rust code with unused variables,
 but work-in-progress changes often temporarily have unused code.

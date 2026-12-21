@@ -173,14 +173,14 @@ case.</li>
 </ul>
 <p>*** promo
 Web tests that load from <code>file://</code> origins must currently use relative paths
-to point to
-<a href="https://github.com/chromium/chromium/blob/HEAD/third_party/blink/web_tests/resources/testharness.js">/resources/testharness.js</a>
-and
-<a href="https://github.com/chromium/chromium/blob/HEAD/third_party/blink/web_tests/resources/testharnessreport.js">/resources/testharnessreport.js</a>.
+to point to <a href="https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/web_tests/external/wpt/resources/testharness.js">/resources/testharness.js</a> and
+<a href="https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/web_tests/resources/testharnessreport.js">/resources/testharnessreport.js</a>.
 This is contrary to the WPT guidelines, which call for absolute paths.
 This limitation does not apply to the tests in <code>web_tests/http</code>, which rely on
 an HTTP server, or to the tests in <code>web_tests/external/wpt</code>, which are
-imported from the <a href="https://github.com/web-platform-tests/wpt">WPT repository</a>.</p>
+imported from the <a href="https://github.com/web-platform-tests/wpt">WPT repository</a>.
+<code>web_tests/resources/testharness.js</code> isn&#39;t checked in; content shell loads
+<a href="https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/web_tests/external/wpt/resources/testharness.js">the WPT copy</a> instead.</p>
 <hr>
 <h3 id="wpt-supplemental-testing-apis">WPT Supplemental Testing APIs</h3>
 <p>Some tests simply cannot be expressed using the Web Platform APIs. For example,

@@ -1,0 +1,26 @@
+<h1>Soft Navigation Heuristics Changes in Chrome 151</h1>
+<h2 id="enable-soft-navigation-heuristics-and-interactioncontentfulpaint-by-default">Enable Soft Navigation Heuristics and InteractionContentfulPaint by default</h2>
+<p>Chrome 151 enables Soft Navigation Heuristics and related web performance APIs by default, promoting them out of Origin Trial and experimental flags.</p>
+<p>Sites can now observe single-page application (SPA) soft navigations and interaction-driven contentful paints directly via <code>PerformanceObserver</code> without an Origin Trial token or command-line flag:</p>
+<ul>
+<li><code>PerformanceSoftNavigation</code> (<code>entryType: &quot;soft-navigation&quot;</code>): emitted when a user interaction triggers a same-document URL change (including <code>pushState</code>, <code>replaceState</code>, and Navigation API / history traversals) and a contentful DOM paint meeting the heuristic threshold. Exposes <code>navigationType</code>, <code>interactionId</code>, <code>getLargestInteractionContentfulPaint()</code>, and <code>PaintTimingMixin</code> (<code>paintTime</code>, <code>presentationTime</code>).</li>
+<li><code>InteractionContentfulPaint</code> (<code>entryType: &quot;interaction-contentful-paint&quot;</code>): emitted for contentful paints attributable to any user interaction (even without a URL change), wrapping the corresponding <code>LargestContentfulPaint</code> entry on <code>largestContentfulPaint</code> alongside <code>interactionId</code> and <code>PaintTimingMixin</code>.</li>
+<li><code>PerformanceEntry.navigationId</code>: numeric identifier linking performance entries to the initial document navigation or a subsequent soft navigation.</li>
+</ul>
+<p>References:</p>
+<ul>
+<li>Intent to Ship: <a href="https://groups.google.com/a/chromium.org/g/blink-dev/c/BfSsaY2b_y8">blink-dev thread</a></li>
+<li>Source changes: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8012372">crrev.com/c/8012372</a> (enable by default), <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8375761">crrev.com/c/8375761</a> (flag cleanup in Chrome 155)</li>
+<li>Issues: <a href="https://crbug.com/527074426">crbug.com/527074426</a>, <a href="https://crbug.com/40229587">crbug.com/40229587</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to hard-navigation CrUX field scores</strong>: Enabling these web-exposed APIs does not change existing hard-navigation CrUX LCP, INP, CLS, or FCP scores.</li>
+<li><strong>Full RUM availability</strong>: RUM libraries and analytics scripts can observe <code>&quot;soft-navigation&quot;</code> and <code>&quot;interaction-contentful-paint&quot;</code> entries and group entries by <code>PerformanceEntry.navigationId</code> across all Chrome users without enrolling in an Origin Trial.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_07_soft_navigations.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2026_07_soft_navigations.md</a>
+  </p>
+</div>

@@ -46,9 +46,33 @@ fields.</p>
 </ul>
 <h4 id="expectations-for-all-authors">Expectations for all authors</h4>
 <ul>
-<li>If a reviewer does not respond within 2 works days, add another
-reviewer onto the CL. Do not remove the initial reviewer.</li>
+<li>If a reviewer does not respond within 2 work days, add another reviewer onto
+the CL. Do not remove the initial reviewer.</li>
 </ul>
+<h4 id="joining-or-leaving-a-review">Joining or leaving a review</h4>
+<p>Chromium development is open: OWNERS of the affected code, or other committers
+with relevant expertise, may proactively CC themselves or join a CL as a
+reviewer when they have constructive feedback. If you join a review unrequested,
+do so because of the code being changed, not the person changing it. State
+whether your feedback is blocking, pre-mark FYI comments as resolved, and
+consider staying on <code>CC</code> unless you are leaving blocking comments or voting on
+the CL.</p>
+<p>As an author, do not remove a reviewer (or move them to <code>CC</code>) unless they were
+added by mistake and have not engaged yet, they agree to be removed, or
+community managers advise it. Removing a reviewer or moving them to <code>CC</code> clears
+their votes; never do this to clear a <code>Code-Review -1</code> or bypass unresolved
+feedback.</p>
+<p>If you reach a technical impasse, or a reviewer with blocking concerns does not
+respond within 2 work days, ask an OWNER of the affected code to decide on the
+CL, keeping the other reviewer involved. Escalate unresolved technical disputes
+to parent directory OWNERS, and to <a href="https://github.com/chromium/chromium/blob/HEAD/ATL_OWNERS">ATL_OWNERS</a> only as a last
+resort.</p>
+<p>If you believe a reviewer is behaving disrespectfully, acting in bad faith, or
+targeting you, report it confidentially to <a href="mailto:community@chromium.org">community@chromium.org</a> per the
+<a href="https://github.com/chromium/chromium/blob/HEAD/CODE_OF_CONDUCT.md#speak-up-if-you-see-or-hear-something">Code of Conduct</a>,
+including links to the relevant CLs. Community managers may advise removing that
+reviewer; an OWNER of the affected code must still resolve any open technical
+concerns.</p>
 <h2 id="owners-files">OWNERS files</h2>
 <p>In various directories there are files named <code>OWNERS</code> that list the email
 addresses of people qualified to review changes in that directory. You must

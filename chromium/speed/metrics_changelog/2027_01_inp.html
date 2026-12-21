@@ -1,0 +1,33 @@
+<h1>Interaction to Next Paint Changes in Chrome 161</h1>
+<h2 id="compute-performanceeventtiming-duration-from-coarsened-timestamps">Compute PerformanceEventTiming duration from coarsened timestamps</h2>
+<p>Chrome 161 changes how <code>PerformanceEventTiming.duration</code> is calculated prior to 8 ms rounding.</p>
+<p>Previously, Chrome subtracted raw high-resolution monotonic timestamps (event end time minus event creation time) before rounding the result to the nearest 8 ms, while <code>entry.startTime</code> and other <code>PerformanceEventTiming</code> timestamps were already coarsened. As a result, events sharing the same coarsened <code>startTime</code> and end time could round to different 8 ms buckets, and pre-origin or skewed creation times could diverge from <code>entry.startTime</code>.</p>
+<p>Starting in Chrome 161, Chrome computes the pre-rounded duration from the coarsened <code>entry.startTime</code> and coarsened event end time (clamped to at least <code>0</code>) before rounding to 8 ms, matching how other performance entries compute durations.</p>
+<p>References:</p>
+<ul>
+<li>Source change: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8923111">crrev.com/c/8923111</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX / UKM INP scores</strong>: Browser-side INP calculations read exact monotonic durations rather than the web-exposed coarsened <code>PerformanceEventTiming.duration</code>, so CrUX field INP scores remain unchanged.</li>
+<li><strong>Minor 8 ms boundary alignment in RUM</strong>: Individual <code>PerformanceEventTiming.duration</code> values observed in JavaScript near an 8 ms rounding boundary may shift by one 8 ms bucket to stay consistent with <code>entry.startTime</code> and coarsened timestamps, without systematic directional bias.</li>
+</ul>
+<hr>
+<h2 id="stop-counting-compositor-dropped-touchstart-events-in-performanceeventcounts">Stop counting compositor-dropped touchstart events in performance.eventCounts</h2>
+<p>Chrome 161 removes compositor-side accounting that previously incremented <code>performance.eventCounts</code> for dropped <code>touchstart</code> events on pages without touch or pointer event listeners.</p>
+<p>Previously, when the compositor optimized away a <code>touchstart</code> event because no listeners were registered, Chrome still notified the local-root frame to increment <code>performance.eventCounts.get(&quot;touchstart&quot;)</code>. Starting in Chrome 161, these optimized-out <code>touchstart</code> events are no longer counted in <code>performance.eventCounts</code>.</p>
+<p>References:</p>
+<ul>
+<li>Source change: <a href="https://chromium-review.googlesource.com/c/chromium/src/+/8896978">crrev.com/c/8896978</a></li>
+</ul>
+<h3 id="how-does-this-affect-a-sites-metrics-1">How does this affect a site&#39;s metrics?</h3>
+<ul>
+<li><strong>No change to CrUX or RUM INP scores or interaction counts</strong>: <code>pointerup</code>, <code>mousedown</code>, <code>mouseup</code>, <code>click</code>, <code>performance.interactionCount</code>, and overall INP scores remain unchanged.</li>
+<li><strong>Lower <code>touchstart</code> counts in <code>performance.eventCounts</code></strong>: RUM scripts reading <code>performance.eventCounts.get(&quot;touchstart&quot;)</code> on touch-enabled pages without touch or pointer listeners will observe lower (or zero) <code>touchstart</code> counts.</li>
+</ul>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2027_01_inp.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/speed/metrics_changelog/2027_01_inp.md</a>
+  </p>
+</div>
