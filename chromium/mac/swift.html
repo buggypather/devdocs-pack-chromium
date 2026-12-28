@@ -1,0 +1,210 @@
+<h1>Using Swift in Chrome on macOS</h1>
+<p>Swift compilation (<code>swift_source_set</code>) is supported in Chromium macOS builds
+(<a href="https://crrev.com/c/8891879">crrev.com/c/8891879</a>,
+<a href="https://crbug.com/573300010">crbug.com/573300010</a>) using the hermetic
+open-source Swift toolchain (<code>//third_party/swift-toolchain</code>). No extra
+<code>args.gn</code> flags are needed.</p>
+<h2 id="when-to-use-swift">When to Use Swift</h2>
+<ul>
+<li><strong>Do use Swift</strong> for thin shims around <strong>Swift-only macOS system APIs</strong> that
+have no C or Objective-C equivalent (for example, <code>CryptoKit</code> or
+<code>FoundationModels</code>).</li>
+<li><strong>Don&#39;t use Swift</strong> for general browser logic, UI, or cross-platform code.</li>
+<li><strong>Don&#39;t use Swift/C++ interop:</strong> <code>enable_swift_cxx_interop</code>,
+<code>swift_cxx_import</code>, and <code>cxx_import_deps</code> are intentionally blocked on macOS
+and will fail the build (GN assertion error). Always bridge between C++ and
+Swift through Objective-C++ (<code>.mm</code>).</li>
+</ul>
+<h2 id="quick-start-calling-a-swift-only-macos-api-from-c">Quick Start: Calling a Swift-Only macOS API from C++</h2>
+<p>Mac Swift code uses a 3-layer boundary:</p>
+<pre data-language="text">Chromium C++ (.h / .cc) &lt;--&gt; Objective-C++ (.mm) &lt;--&gt; Swift shim (.swift) --&gt; macOS SDK API</pre>
+<h3 id="step-1-write-a-thin-swift-shim-swift">Step 1: Write a thin Swift shim (<code>.swift</code>)</h3>
+<p>Subclass <code>NSObject</code> and expose the entry points with <code>@objc(...)</code>.</p>
+<ul>
+<li>Always give the <code>@objc(...)</code> class name a <strong>unique module prefix</strong> (e.g.,
+<code>MyFeatureSwiftShim</code>), because Objective-C has no namespaces—all class names
+share one global runtime namespace.</li>
+<li>Guard APIs introduced after Chromium&#39;s <code>mac_deployment_target</code> (defined in
+<a href="https://chromium.googlesource.com/chromium/src/+/main/build/config/mac/mac_sdk.gni">/build/config/mac/mac_sdk.gni</a>) with
+<code>if #available(macOS ..., *)</code> or <code>@available(macOS ..., *)</code>.</li>
+</ul>
+<pre data-language="swift">// my_feature/mac/my_feature_shim.swift
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+import Foundation
+
+@objc(MyFeatureSwiftShim)
+public final class MyFeatureSwiftShim: NSObject {
+  // Swift automatically bridges String &lt;-&gt; NSString* and Int &lt;-&gt; NSInteger.
+  @objc public static func greet(_ name: String) -&gt; String {
+    // Call your Swift-only macOS SDK API here.
+    return &quot;Hello, \(name)!&quot;
+  }
+}</pre>
+<h3 id="step-2-wire-it-up-in-buildgn">Step 2: Wire it up in <code>BUILD.gn</code></h3>
+<p>Import <code>//build/config/apple/swift_source_set.gni</code>, declare a
+<code>swift_source_set</code>, and depend on it from your Objective-C++ <code>source_set</code>:</p>
+<pre data-language="gn"># my_feature/mac/BUILD.gn
+import(&quot;//build/config/apple/swift_source_set.gni&quot;)
+
+swift_source_set(&quot;my_feature_swift&quot;) {
+  sources = [ &quot;my_feature_shim.swift&quot; ]
+  frameworks = [
+    &quot;Foundation.framework&quot;,
+    # Add any Swift-only framework you import, e.g. &quot;CryptoKit.framework&quot;
+  ]
+}
+
+source_set(&quot;mac&quot;) {
+  sources = [
+    &quot;my_feature_mac.h&quot;,
+    &quot;my_feature_mac.mm&quot;,
+  ]
+  deps = [
+    &quot;:my_feature_swift&quot;,
+    &quot;//base&quot;,
+  ]
+}</pre>
+<blockquote>
+<p><strong>Tip — Generated Objective-C header naming:</strong> A target
+<code>swift_source_set(&quot;my_feature_swift&quot;)</code> inside <code>//my_feature/mac/BUILD.gn</code>
+automatically generates <code>gen/my_feature/mac/my_feature_swift.h</code>. Import it
+from <code>.mm</code> files as <code>#import &quot;my_feature/mac/my_feature_swift.h&quot;</code>.</p>
+</blockquote>
+<p><code>swift_source_set</code> automatically attaches <code>//build/config/mac:swift_runtime</code>
+(<code>$mac_sdk_path/usr/lib/swift</code>) so binaries linking your target resolve macOS&#39;s
+built-in Swift runtime stubs without affecting non-Swift targets.</p>
+<h3 id="step-3-call-swift-from-objective-c-mm">Step 3: Call Swift from Objective-C++ (<code>.mm</code>)</h3>
+<p>For pure C++ (<code>.cc</code>) callers, keep Objective-C and Swift out of the public <code>.h</code>
+header (<code>.mm</code> callers can import the generated Swift header directly):</p>
+<pre data-language="cpp">// my_feature/mac/my_feature_mac.h
+#ifndef MY_FEATURE_MAC_MY_FEATURE_MAC_H_
+#define MY_FEATURE_MAC_MY_FEATURE_MAC_H_
+
+#include &lt;string&gt;
+
+namespace my_feature {
+
+std::string GreetFromSwift(const std::string&amp; name);
+
+}  // namespace my_feature
+
+#endif  // MY_FEATURE_MAC_MY_FEATURE_MAC_H_</pre>
+<p>In your <code>.mm</code> file, <code>#import</code> the generated Swift header and convert types at
+the boundary:</p>
+<pre data-language="objectivec">// my_feature/mac/my_feature_mac.mm
+#include &quot;my_feature/mac/my_feature_mac.h&quot;
+
+#import &lt;Foundation/Foundation.h&gt;
+
+#include &quot;base/strings/sys_string_conversions.h&quot;
+#import &quot;my_feature/mac/my_feature_swift.h&quot;
+
+namespace my_feature {
+
+std::string GreetFromSwift(const std::string&amp; name) {
+  NSString* result =
+      [MyFeatureSwiftShim greet:base::SysUTF8ToNSString(name)];
+  return base::SysNSStringToUTF8(result);
+}
+
+}  // namespace my_feature</pre>
+<p>Common Chromium type conversions across the <code>.mm</code> ↔ Swift boundary:</p>
+<ul>
+<li><strong>Strings:</strong> <code>base::SysUTF8ToNSString</code> / <code>base::SysNSStringToUTF8</code>
+(<code>/base/strings/sys_string_conversions.h</code>).</li>
+<li><strong>Bytes (<code>Data</code> ↔ <code>NSData*</code> ↔ <code>base::span</code>):</strong> <code>base::apple::NSDataToSpan</code>
+(<code>/base/apple/foundation_util.h</code>) and
+<code>[NSData dataWithBytes:span.data() length:span.size()]</code>.</li>
+<li><strong>Storing Swift/ObjC objects on a C++ class (if needed for <code>.cc</code> callers):</strong>
+Use an <code>ObjCStorage</code> pimpl struct (see
+<a href="mixing_cpp_and_objc">Mixing C++ and Objective-C</a>).</li>
+</ul>
+<h2 id="optional-letting-swift-call-back-into-objective-c-bridge_header">Optional: Letting Swift Call Back Into Objective-C (<code>bridge_header</code>)</h2>
+<p>Most of the time, C++ just calls Swift and gets a value back (or passes a
+completion block for async calls), so you don&#39;t need a bridging header.</p>
+<p>If your Swift code needs to call back into Chromium C++ (or use custom
+Objective-C types defined in Chromium), expose that interface as pure
+Objective-C (such as an <code>@protocol</code>) in a bridging header and implement it in
+your <code>.mm</code> file:</p>
+<ol>
+<li><p><strong>Create a pure Objective-C <code>.h</code> file</strong> — no C++ syntax (<code>namespace</code>,
+<code>std::string</code>, C++ headers, etc.), since <code>swiftc</code> parses it in Objective-C
+mode:</p>
+<pre data-language="objectivec">// my_feature/mac/my_feature_bridge.h
+#import &lt;Foundation/Foundation.h&gt;
+
+@protocol MyFeatureValueProvider &lt;NSObject&gt;
+- (NSInteger)providedValue;
+@end</pre>
+</li>
+<li><p><strong>Add it to <code>BUILD.gn</code></strong> in a small <code>source_set</code> listed under <code>public_deps</code>
+(so <code>gn check</code> knows which target owns the header) and set <code>bridge_header</code>:</p>
+<pre data-language="gn">source_set(&quot;my_feature_bridge&quot;) {
+  sources = [ &quot;my_feature_bridge.h&quot; ]
+  frameworks = [ &quot;Foundation.framework&quot; ]
+}
+
+swift_source_set(&quot;my_feature_swift&quot;) {
+  bridge_header = &quot;my_feature_bridge.h&quot;
+  sources = [ &quot;my_feature_shim.swift&quot; ]
+  public_deps = [ &quot;:my_feature_bridge&quot; ]
+  frameworks = [ &quot;Foundation.framework&quot; ]
+}</pre>
+</li>
+<li><p><strong>Use the protocol directly in <code>.swift</code></strong> — no <code>import</code> line is needed
+(<code>bridge_header</code> passes <code>-import-objc-header</code>, making the declarations
+visible to every <code>.swift</code> file in the target).</p>
+</li>
+<li><p><strong>Implement the protocol in your <code>.mm</code> file</strong> — since <code>.mm</code> is compiled by
+Chromium&#39;s <code>clang++</code> as Objective-C++, its methods can freely hold and call
+Chromium C++ code.</p>
+</li>
+</ol>
+<h3 id="working-in-tree-example">Working In-Tree Example</h3>
+<p>For a complete checked-in example in Chromium, see:</p>
+<ul>
+<li><a href="https://chromium.googlesource.com/chromium/src/+/main/base/apple/BUILD.gn">/base/apple/BUILD.gn</a></li>
+<li><a href="https://chromium.googlesource.com/chromium/src/+/main/base/apple/test/swift_test_bridge.h">/base/apple/test/swift_test_bridge.h</a></li>
+<li><a href="https://chromium.googlesource.com/chromium/src/+/main/base/apple/test/swift_test_helper.swift">/base/apple/test/swift_test_helper.swift</a></li>
+<li><a href="https://chromium.googlesource.com/chromium/src/+/main/base/apple/swift_unittest.mm">/base/apple/swift_unittest.mm</a></li>
+</ul>
+<h2 id="style-and-building">Style and Building</h2>
+<ul>
+<li><p><strong>Style:</strong> Follow the <a href="https://chromium.googlesource.com/chromium/src/+/main/styleguide/swift/swift.md">Chromium Swift style guide</a>
+(<a href="https://google.github.io/swift/">Google Swift style guide</a>).</p>
+</li>
+<li><p><strong>Build &amp; run tests:</strong> Build and run tests normally with no special GN args:</p>
+<pre data-language="bash">autoninja -C out/Default base_unittests
+./out/Default/base_unittests --gtest_filter='SwiftTest.*'</pre>
+</li>
+</ul>
+<h2 id="known-limitations--gotchas">Known Limitations &amp; Gotchas</h2>
+<table>
+<thead>
+<tr>
+<th align="left">Gotcha</th>
+<th align="left">Details &amp; What to Do Instead</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>No Swift/C++ interop</strong></td>
+<td align="left"><code>enable_swift_cxx_interop</code>, <code>swift_cxx_import</code>, and <code>cxx_import_deps</code> fail GN assertions on macOS. Bridge via Objective-C++ (<code>.mm</code>).</td>
+</tr>
+<tr>
+<td align="left"><strong>No closed-source Apple Swift macros</strong></td>
+<td align="left">Mac builds use open-source <code>swiftc</code> (<code>//third_party/swift-toolchain</code>), not Xcode&#39;s <code>swiftc</code>. Built-in compiler attributes (<code>@objc</code>, <code>@available</code>, <code>@Sendable</code>, <code>@MainActor</code>) and open-source macros (<code>@Observable</code>) <strong>work</strong>, but closed-source Apple macro plugins (<code>@Generable</code>, <code>@Guide</code>, <code>#Predicate</code>, <code>@State</code>, <code>@Entry</code>, <code>@Animatable</code>, etc.) <strong>fail to compile</strong>. Call the underlying non-macro SDK APIs directly (e.g., <code>LanguageModelSession.respond(to:)</code> or a runtime <code>GenerationSchema</code>).</td>
+</tr>
+<tr>
+<td align="left"><strong>No Swift 5.9 parameter packs (<code>repeat each T</code>) on macOS 13</strong></td>
+<td align="left">macOS builds pass <code>-runtime-compatibility-version none</code> so we don&#39;t depend on Xcode&#39;s static <code>libswiftCompatibilityPacks.a</code> library. Don&#39;t use Swift variadic generics (<code>repeat each</code>) unless guarded by <code>@available(macOS 14, *)</code>, or the link will fail.</td>
+</tr>
+</tbody></table>
+<div class="_attribution">
+  <p class="_attribution-p">
+    &copy; The Chromium Authors<br>Licensed under the BSD 3-Clause License.<br>
+    <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/mac/swift.md" class="_attribution-link">https://chromium.googlesource.com/chromium/src/+/main/docs/mac/swift.md</a>
+  </p>
+</div>

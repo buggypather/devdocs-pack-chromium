@@ -16,7 +16,7 @@ learn a few common techniques to make UI handle theme changes correctly.</p>
 </tr>
 </thead>
 <tbody><tr>
-<td align="center"><img src="https://raw.githubusercontent.com/chromium/chromium/676fcbb65a30ad03c87083c08383f7163e2501b4/docs/ui/create/examples/theme_aware_light.png" alt="Light theme UI"></td>
+<td align="center"><img src="https://raw.githubusercontent.com/chromium/chromium/26b363c1c4633001fcf856234dbc40e640e3ea7f/docs/ui/create/examples/theme_aware_light.png" alt="Light theme UI"></td>
 </tr>
 <tr>
 <td align="center">Figure 1. Sample UI in light theme</td>
@@ -30,7 +30,7 @@ learn a few common techniques to make UI handle theme changes correctly.</p>
 </tr>
 </thead>
 <tbody><tr>
-<td align="center"><img src="https://raw.githubusercontent.com/chromium/chromium/676fcbb65a30ad03c87083c08383f7163e2501b4/docs/ui/create/examples/theme_aware_dark.png" alt="Dark theme UI"></td>
+<td align="center"><img src="https://raw.githubusercontent.com/chromium/chromium/26b363c1c4633001fcf856234dbc40e640e3ea7f/docs/ui/create/examples/theme_aware_dark.png" alt="Dark theme UI"></td>
 </tr>
 <tr>
 <td align="center">Figure 2. Sample UI in dark theme</td>
@@ -56,22 +56,23 @@ color changes.</p>
 <p>The following code snippet shows the creation of all the UI elements in the
 dialog. Note how no color-specific code or dynamic theme changing handling
 is necessary.</p>
-<pre data-language="cpp">  SetTitle(l10n_util::GetStringUTF16(IDS_COLORED_DIALOG_TITLE));
-
-  SetLayoutManager(std::make_unique&lt;views::FillLayout&gt;());
-  set_margins(views::LayoutProvider::Get()-&gt;GetDialogInsetsForContentType(
-      views::DialogContentType::kControl, views::DialogContentType::kControl));
-
-  textfield_ = AddChildView(std::make_unique&lt;views::Textfield&gt;());
-  textfield_-&gt;SetPlaceholderText(
-      l10n_util::GetStringUTF16(IDS_COLORED_DIALOG_TEXTFIELD_PLACEHOLDER));
-  textfield_-&gt;GetViewAccessibility().SetName(
-      l10n_util::GetStringUTF16(IDS_COLORED_DIALOG_TEXTFIELD_AX_LABEL));
-  textfield_-&gt;set_controller(this);
-
-  SetButtonLabel(ui::mojom::DialogButton::kOk,
-                 l10n_util::GetStringUTF16(IDS_COLORED_DIALOG_SUBMIT_BUTTON));
-  SetButtonEnabled(ui::mojom::DialogButton::kOk, false);</pre>
+<pre data-language="cpp">  Builder&lt;DialogDelegateView&gt;(this)
+      .SetTitle(l10n_util::GetStringUTF16(IDS_COLORED_DIALOG_TITLE))
+      .SetShowCloseButton(false)
+      .SetUseDefaultFillLayout(true)
+      .set_margins(LayoutProvider::Get()-&gt;GetDialogInsetsForContentType(
+          DialogContentType::kControl, DialogContentType::kControl))
+      .SetButtonLabel(
+          ui::mojom::DialogButton::kOk,
+          l10n_util::GetStringUTF16(IDS_COLORED_DIALOG_SUBMIT_BUTTON))
+      .SetButtonEnabled(ui::mojom::DialogButton::kOk, false)
+      .AddChild(Builder&lt;Textfield&gt;()
+                    .CopyAddressTo(&amp;textfield_)
+                    .SetPlaceholderText(l10n_util::GetStringUTF16(
+                        IDS_COLORED_DIALOG_TEXTFIELD_PLACEHOLDER))
+                    .SetAccessibleName(l10n_util::GetStringUTF16(
+                        IDS_COLORED_DIALOG_TEXTFIELD_AX_LABEL)))
+      .BuildChildren();</pre>
 <h2 id="technique-2-override-onthemechanged-in-custom-controls">Technique 2: override <code>OnThemeChanged()</code> in custom controls</h2>
 <p>The checkbox in the main UI overrides <code>OnThemeChanged()</code> to implement
 customized behavior (in this case, automatically adjusting its visible state
@@ -112,35 +113,19 @@ the colors are calculated) may not even work correctly to begin with.</p>
 <h2 id="technique-3-use-theme-neutral-icons-and-images">Technique 3: use theme neutral icons and images</h2>
 <p>The button in the main UI contains an icon. Using a vector icon (as shown in
 the example) makes it easy to re-rasterize to the correct color any time the
-theme changes.</p>
-<pre data-language="cpp">AddChildView(std::make_unique&lt;TextVectorImageButton&gt;(
-      base::BindRepeating(&amp;ColoredDialogChooser::ButtonPressed,
-                          base::Unretained(this)),
-      l10n_util::GetStringUTF16(IDS_COLORED_DIALOG_CHOOSER_BUTTON),
-      views::kInfoIcon));</pre>
+theme changes. <code>MdTextButton</code> does this automatically: whenever the theme
+changes, it recolors a vector icon set for its normal state to match its text
+color.</p>
+<pre data-language="cpp">Builder&lt;MdTextButton&gt;()
+    .SetText(l10n_util::GetStringUTF16(IDS_COLORED_DIALOG_CHOOSER_BUTTON))
+    .SetCallback(base::BindRepeating(&amp;ColoredDialogExample::ButtonPressed,
+                                     base::Unretained(this)))
+    .SetImageModel(Button::STATE_NORMAL,
+                   ui::ImageModel::FromVectorIcon(kInfoIcon))</pre>
 <p>While it&#39;s possible to create theme-aware or theme-neutral UI with bitmap
 images as well, it&#39;s generally more difficult. Since vector icons typically
 also provide better support for different scale factors than bitmaps do,
 vector imagery is preferable in most cases.</p>
-<p>The following code snippet shows how to make the icon color adapt to the theme
-change.</p>
-<pre data-language="cpp">class TextVectorImageButton : public views::MdTextButton {
-public:
- TextVectorImageButton(PressedCallback callback,
-                       const std::u16string&amp; text,
-                       const gfx::VectorIcon&amp; icon)
-     : MdTextButton(std::move(callback), text), icon_(icon) {}
- TextVectorImageButton(const TextVectorImageButton&amp;) = delete;
- TextVectorImageButton&amp; operator=(const TextVectorImageButton&amp;) = delete;
- ~TextVectorImageButton() override = default;
-
- void OnThemeChanged() override {
-   views::MdTextButton::OnThemeChanged();
-
-   // Use the text color for the associated vector image.
-   SetImage(views::Button::ButtonState::STATE_NORMAL,
-            gfx::CreateVectorIcon(icon_, label()-&gt;GetEnabledColor()));
- }</pre>
 <h2 id="learn-more">Learn more</h2>
 <p>To experiment with all Views examples and controls, run the examples app
 without any argument, which will show a list of all the examples and controls

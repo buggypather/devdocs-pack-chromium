@@ -96,8 +96,8 @@ scheme: One of ['chrome', 'relative', 'repo_paths']. Defaults to 'relative'
         'chrome') for css_to_wrapper(). Specifies whether dependencies of the
         generated wrapper file should be imported with &quot;chrome://resources&quot;,
         scheme-relative &quot;//resources&quot;, or repository-relative
-        (&quot;ui/webui/resources/&quot; / &quot;third_party/lit/v3_0/lit.rollup.js&quot;) paths.
-        'repo_paths' is not supported for Polymer templates/styles.</pre>
+        (&quot;ui/webui/resources/&quot; / &quot;third_party/lit/v3_0/lit.rollup.js&quot; /
+        &quot;third_party/polymer/v3_0/&quot;) paths.</pre>
 <h4 id="example"><strong>Example</strong></h4>
 <pre data-language="python">import(&quot;//tools/polymer/html_to_wrapper.gni&quot;)
 import(&quot;//tools/polymer/css_to_wrapper.gni&quot;)
@@ -709,13 +709,36 @@ generate_import_map(&quot;generate_import_map&quot;) {
     &quot;$root_gen_dir/chrome/browser/ui/webui/my_webui/mojo_bindings_webui_manifest.json&quot;,
   ]
 }</pre>
+<h3 id="check_unit_tests"><strong>check_unit_tests</strong></h3>
+<p>This rule (defined in <code>//chrome/test/data/webui/check_unit_tests.gni</code> and
+normally invoked via <code>build_webui_tests()</code>) enforces at build time that every
+WebUI custom element (files calling <code>customElements.define()</code>) and mixin
+(<code>*_mixin.ts</code> / <code>*_mixin_lit.ts</code>) in the specified production <code>:build_ts</code>
+targets has a corresponding <code>&lt;name&gt;_test.ts</code> and/or <code>&lt;name&gt;_focus_test.ts</code>
+file in <code>test_files</code>.</p>
+<p>When multiple production files share a basename (e.g. <code>a/foo.ts</code> and
+<code>b/foo.ts</code>), disambiguated test paths are required: either mirroring the
+relative directory structure (<code>a/foo_test.ts</code>, <code>b/foo_test.ts</code>) or flattened
+with underscores (<code>a_foo_test.ts</code>, <code>b_foo_test.ts</code>). The check fails on
+duplicate manifests, colliding relative paths across manifests, or
+duplicate/obsolete/stale entries in <code>excluded_files</code>.</p>
+<h4 id="arguments-16"><strong>Arguments</strong></h4>
+<pre>prod_ts_deps: Required non-empty list of build_webui() `:build_ts` targets
+              whose compiled `build_ts_manifest.json` files will be inspected
+              for custom elements and mixins.
+test_files: Optional list of test file paths (relative to the test target dir)
+            checked against the required production elements and mixins.
+excluded_files: Optional list of production `.ts` file paths (relative to the
+                production target dir) temporarily exempted from requiring a
+                matching unit test. Fails if an entry is duplicated, does not
+                match a required element/mixin, or already has a matching test.</pre>
 <h3 id="build_webui"><strong>build_webui</strong></h3>
 <!-- TODO(crbug.com/40230335): Elevate build_webui() to the top of this document
       after it has been deployed to a few places. --><p>See the <a href="http://go/build-webui-pipeline">go/build-webui-pipeline</a> design doc for
 more info (internal only).</p>
 <p>The flow diagram below shows a high level view of how a typical modern
 user-facing WebUI is being built.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/676fcbb65a30ad03c87083c08383f7163e2501b4/docs/webui/images/webui_build_pipeline.png" alt="WebUI build pipeline flow diagram"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/26b363c1c4633001fcf856234dbc40e640e3ea7f/docs/webui/images/webui_build_pipeline.png" alt="WebUI build pipeline flow diagram"></p>
 <p>This umbrella rule captures the most common WebUI build pipeline configuration
 and aims to hide the complexity of having to define all previously described
 rules directly. Using build_webui() is the recommended approach for most modern
@@ -758,7 +781,7 @@ the build. Note that with <code>generate_grdp = true</code>, <code>:build_code_c
 depends on <code>:build_code_cache_manifest</code>, so consumers of
 <code>:build_code_cache_grdp</code> must also depend on <code>:build_code_cache</code> directly
 (e.g. via <code>pak_deps</code>) to pull in the generated <code>.code_cache</code> files.</p>
-<h4 id="arguments-16"><strong>Arguments</strong></h4>
+<h4 id="arguments-17"><strong>Arguments</strong></h4>
 <pre>
 List of files params:
 entrypoint_html_files: Optional parameter (required when |mojo_deps| is
@@ -991,7 +1014,7 @@ build_webui(&quot;build&quot;) {
 <h3 id="build_webui_tests"><strong>build_webui_tests</strong></h3>
 <p>The flow diagram below shows a high level view of how a typical modern user-facing
 WebUI&#39;s tests are built.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/676fcbb65a30ad03c87083c08383f7163e2501b4/docs/webui/images/webui_build_pipeline_tests.png" alt="WebUI tests build pipeline flow diagram"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/26b363c1c4633001fcf856234dbc40e640e3ea7f/docs/webui/images/webui_build_pipeline_tests.png" alt="WebUI tests build pipeline flow diagram"></p>
 <p>This umbrella rule captures the most common WebUI test build pipeline
 configuration and aims to hide the complexity of having to define multiple other
 targets directly. Using build_webui_tests() is the recommended approach for most
@@ -1003,12 +1026,13 @@ chrome://webui-test/&lt;webui_name&gt;/</p>
 <li>preprocess_if_expr(&quot;preprocess&quot;)</li>
 <li>webui_ts_library(&quot;build_ts&quot;)</li>
 <li>check_tests_referenced(&quot;check_tests_referenced&quot;)</li>
+<li>check_unit_tests(&quot;check_unit_tests&quot;) (only if <code>check_unit_tests_deps</code> is set)</li>
 <li>generate_grd(&quot;build_grdp&quot;)</li>
 </ul>
 <p>The parameters passed to build_webui_tests() are forwarded as needed to
 the targets above. Only the &quot;:build_grdp&quot; target is public and can be referred
 to from other parts of the build.</p>
-<h4 id="arguments-17"><strong>Arguments</strong></h4>
+<h4 id="arguments-18"><strong>Arguments</strong></h4>
 <pre>is_chrome_untrusted: Set to true if testing a chrome-untrusted:// UI. Optional
                      parameter. Allows importing shared test files from
                      chrome-untrusted://webui-test/ instead of
@@ -1053,7 +1077,17 @@ resource_path_prefix: See |resource_path_prefix| in generate_grd(). Optional
 Other params
 enable_type_aware_eslint_checks: Defaults to &quot;true&quot;. Turns on additional
                                  type-aware ESLint checks. See
-                                 eslint_ts() for more details.</pre>
+                                 eslint_ts() for more details.
+check_unit_tests_deps: Optional list of build_webui() `:build_ts` targets whose
+                       custom elements (files calling `customElements.define()`)
+                       and mixins (`*_mixin.ts` / `*_mixin_lit.ts`) must each
+                       have a corresponding `&lt;name&gt;_test.ts` and/or
+                       `&lt;name&gt;_focus_test.ts` file in `files`. Every listed
+                       target must also be depended on via `ts_deps` or
+                       `webui_deps`. See `check_unit_tests()` for more details.
+check_unit_tests_excluded_files: See `excluded_files` in `check_unit_tests()`.
+                                 Optional parameter; only valid when
+                                 `check_unit_tests_deps` is set.</pre>
 <h4 id="example-13"><strong>Example</strong></h4>
 <pre data-language="python">import(&quot;//chrome/test/data/webui/settings/tools/build_webui_tests.gni&quot;)
 

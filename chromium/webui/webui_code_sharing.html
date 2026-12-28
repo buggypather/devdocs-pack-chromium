@@ -16,7 +16,7 @@
 <p>The following diagram summarizes the correct location for TypeScript/CSS/HTML
 WebUI code that is used by 2 or more WebUIs. Details on how to determine which
 category a specific piece of code belongs to follow.</p>
-<p><img src="https://raw.githubusercontent.com/chromium/chromium/676fcbb65a30ad03c87083c08383f7163e2501b4/docs/webui/images/webui_code_sharing.png" alt="WebUI code sharing diagram"></p>
+<p><img src="https://raw.githubusercontent.com/chromium/chromium/26b363c1c4633001fcf856234dbc40e640e3ea7f/docs/webui/images/webui_code_sharing.png" alt="WebUI code sharing diagram"></p>
 <h2 id="layering"><strong>Layering</strong></h2>
 <p>Shared WebUI code follows a strict dependency direction from lower to higher
 layers:</p>
@@ -121,7 +121,7 @@ settings code importing these files imports them from
 <code>/shared/settings/</code>.</li>
 <li><code>ts_composite</code> must be set to true, because other library targets will
 depend on the shared code.</li>
-<li><code>webui_context_type</code> should be set based on all UIs using the code. In
+<li><code>import_urls_type</code> should be set based on all UIs using the code. In
 particular, if both trusted and untrusted UIs will use the shared
 library, this should be set to <code>relative</code> so that no absolute <code>chrome://</code>
 or <code>chrome-untrusted://</code> paths are allowed (since such paths will not

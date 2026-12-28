@@ -178,9 +178,9 @@ build_webui(&quot;build&quot;) {
   ts_files = [ &quot;app.ts&quot;, &quot;app.html.ts&quot; ]
   css_files = [ &quot;app.css&quot; ]
 
-  # Enable the proper webui_context_type depending on whether implementing
+  # Enable the proper import_urls_type depending on whether implementing
   # a chrome:// or chrome-untrusted:// page.
-  webui_context_type = &quot;trusted&quot;
+  import_urls_type = &quot;trusted&quot;
 
   ts_deps = [
     &quot;//third_party/lit/v3_0:build_ts&quot;,

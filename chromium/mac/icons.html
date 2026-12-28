@@ -34,6 +34,11 @@ will likely be revisited.</p>
 derived from the name of the <code>.xcassets</code> file specified. The script will compile
 the two source files, and will put the files resulting from the asset catalog
 compilation into the directory containing the source files that were processed.</p>
+<p>By default, <code>compile_car.py</code> invokes <code>actool</code> via <code>xcrun</code>, thereby using the
+active system Xcode. To use a specific Xcode installation instead (perhaps Xcode
+26.0b4, the last release that allowed custom bitmaps?) pass <code>--xcode-path</code> (or
+<code>-x</code>) with the path to its <code>.app</code> bundle:</p>
+<p><code>python3 tools/mac/icons/compile_car.py --xcode-path /Applications/Xcode-beta_26.0b4_17A5285i.app chrome/app/theme/chromium/mac/Assets.xcassets</code></p>
 <h2 id="icns-files"><code>.icns</code> files</h2>
 <p>While the app icon and document icon badge are stored in an asset catalog,
 <code>.icns</code> files are still required in certain circumstances (e.g. <code>.dmg</code> icons).

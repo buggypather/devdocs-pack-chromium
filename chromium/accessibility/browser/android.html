@@ -97,13 +97,17 @@ typically generated synchronously on-the-fly.</p>
 the accessibility tree in the C++ code in the shared BrowserAccessibilityManager.
 For Android there is the usual BrowserAccessibilityManagerAndroid, and the
 BrowserAccessibilityAndroid classes, as expected, but there is also an additional
-<a href="https://cs.chromium.org/chromium/src/content/browser/accessibility/web_contents_accessibility_base.cc">web_contents_accessibility_base.cc</a> class.
+<a href="https://cs.chromium.org/chromium/src/content/browser/accessibility/web_contents_accessibility_helper.cc">web_contents_accessibility_helper.cc</a> class.
 This class is what allows us to connect the Java-side WebContentsAccessibilityImpl
-with the C++ side manager, through the Java Native Interface (JNI).</p>
+with the C++ side manager, through the Java Native Interface (JNI).
+<code>WebContentsAccessibilityHelper</code> is owned by value through its <code>Delegate</code> by
+<code>WebContentsAccessibilityAndroid</code> (in web_contents_accessibility_android.cc)
+for a live page, or by <code>WebContentsAccessibilityStaticTree</code> (in
+web_contents_accessibility_static_tree.cc) for a static tree.</p>
 <p>When <a href="https://source.chromium.org/chromium/chromium/src/+/main:content/public/android/java/src/org/chromium/content/browser/accessibility/WebContentsAccessibilityImpl.java?q=%22AccessibilityNodeInfoCompat%20createAccessibilityNodeInfo%22">WebContentsAccessibilityImpl#createAccessibilityNodeInfo</a> is called for
 a given virtual view (web node), the WebContentsAccessibilityImpl object calls into the native
-C++ code through JNI, connecting to <code>web_contents_accessibility_base.cc</code>. The
-web_contents_accessibility_base object in turn compiles information about the
+C++ code through JNI, connecting to <code>web_contents_accessibility_helper.cc</code>. The
+web_contents_accessibility_helper object in turn compiles information about the
 requested node from BrowserAccessibilityAndroid and BrowserAccessibilityManagerAndroid
 and then calls back into WebContentsAccessibilityImpl, again through the JNI, to
 send this information back to the Java-side to be populated into the
@@ -114,7 +118,7 @@ make so many trips. However, passing all the attributes in one giant function ca
 is also not ideal. We try to strike a balance by grouping like attributes together
 (e.g. all boolean attributes) into a single JNI trip, and make just a few JNI
 trips per AccessibilityNodeInfo object. These trips can be found in the
-<a href="https://source.chromium.org/chromium/chromium/src/+/main:content/browser/accessibility/web_contents_accessibility_base.cc?q=%22WebContentsAccessibilityBase::PopulateAccessibilityNodeInfo%22">WebContentsAccessibilityBase::PopulateAccessibilityNodeInfo</a> method,
+<a href="https://source.chromium.org/chromium/chromium/src/+/main:content/browser/accessibility/web_contents_accessibility_helper.cc?q=%22WebContentsAccessibilityHelper::PopulateAccessibilityNodeInfo%22">WebContentsAccessibilityHelper::PopulateAccessibilityNodeInfo</a> method,
 which is called from WebContentsAccessibilityImpl#createAccessibilityNodeInfo, and
 is the core method for compiling a node&#39;s attributes and passing them to the Java-side.</p>
 <h3 id="java-side-caching-mechanism">Java-side caching mechanism</h3>
@@ -150,7 +154,7 @@ public AccessibilityNodeInfoCompat createAccessibilityNodeInfo(int virtualViewId
 <p>When returning a cached node, there are some fields that we always update. This
 requires a call through the JNI, but it still much more efficient than constructing
 a full node from scratch. Rather than calling <code>PopulateAccessibilityNodeInfo</code>, we
-call <a href="https://source.chromium.org/chromium/chromium/src/+/main:content/browser/accessibility/web_contents_accessibility_base.cc?q=%22WebContentsAccessibilityBase::UpdateCachedAccessibilityNodeInfo%22">WebContentsAccessibilityBase::UpdateCachedAccessibilityNodeInfo</a>.
+call <a href="https://source.chromium.org/chromium/chromium/src/+/main:content/browser/accessibility/web_contents_accessibility_helper.cc?q=%22WebContentsAccessibilityHelper::UpdateCachedAccessibilityNodeInfo%22">WebContentsAccessibilityHelper::UpdateCachedAccessibilityNodeInfo</a>.
 This method updates the bounding box for the node so that AT knows where to draw
 outlines if needed. (Note: it also technically updates RangeInfo on some nodes to
 get around a bug in the Android framework, more on that below.)</p>
@@ -214,7 +218,7 @@ AT is aware of any changes to the web contents state.</p>
 implementation of <a href="https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeProvider#performAction(int,%20int,%20android.os.Bundle)">performAction</a>.
 This method is called by the Android framework on behalf of downstream AT for
 any user actions, such as focus changes, clicks, scrolls, etc. For most actions,
-we call through the JNI to web_contents_accessibility_base, which will call a
+we call through the JNI to web_contents_accessibility_helper, which will call a
 corresponding method in BrowserAccessibilityManager to send this request to the
 underlying accessibility code. The performAction method parameters include a
 virtualViewId, the action, and a Bundle of args/extras. The Bundle may be null,
@@ -228,7 +232,7 @@ Often times a call to performAction is paired with one or more AccessibilityEven
 being dispatched in response, but AccessibilityEvents can also be sent without
 any user interaction, but instead from updates in the web contents. The AccessibilityEvents
 are relatively lightweight, and they are constructed following the same model as
-the AccessibilityNodeInfo objects (i.e. calling into web_contents_accessibility_base and
+the AccessibilityNodeInfo objects (i.e. calling into web_contents_accessibility_helper and
 being populated through a series of JNI calls). However, the events can put significant
 strain on downstream AT, and this is where another important performance optimization
 was added.</p>
@@ -380,7 +384,7 @@ method for the full implementation.</li>
   values between 0 and 100 (an integer percentage of the sliders position).
   BrowserAccessibilityAndroid has a method <a href="https://source.chromium.org/chromium/chromium/src/+/main:content/browser/accessibility/browser_accessibility_android.cc?q=BrowserAccessibilityAndroid::IsRangeControlWithoutAriaValueText">IsRangeControlWithoutAriaValueText</a>
   which we use to separate these cases when populating AccessibilityNodeInfo
-  objects and AccessibilityEvents (see web_contents_accessibility_base.cc).
+  objects and AccessibilityEvents (see web_contents_accessibility_helper.cc).
   Similar to the Collection related objects above, RangeInfo is <code>null</code> for any
   non-range related nodes.</p>
 <p>  This RangeInfo object plays a small role in updating the cached AccessibilityNodeInfo
@@ -424,11 +428,11 @@ method for the full implementation.</li>
   downstream AT. We have included this event as part of our event throttling in
   the AccessibilityEventDispatcher. We also include a small optimization for a
   given atomic update. If an atomic update sends more than
-  <a href="https://source.chromium.org/chromium/chromium/src/+/main:content/browser/accessibility/web_contents_accessibility_base.h?q=%22kMaxContentChangedEventsToFire%22">kMaxContentChangedEventsToFire</a>
+  <a href="https://source.chromium.org/chromium/chromium/src/+/main:content/browser/accessibility/web_contents_accessibility_helper.h?q=%22kMaxContentChangedEventsToFire%22">kMaxContentChangedEventsToFire</a>
   events (currently set to 5), then any further events are dropped and a single
   event on the root node is sent instead. This has proven useful for situations such
-  as many nodes being toggled visible at once. See <a href="https://source.chromium.org/chromium/chromium/src/+/main:content/browser/accessibility/web_contents_accessibility_base.cc?q=%22WebContentsAccessibilityBase::HandleContentChanged%22">HandleContentChanged</a>
-  in web_contents_accessibility_base.cc.</p>
+  as many nodes being toggled visible at once. See <a href="https://source.chromium.org/chromium/chromium/src/+/main:content/browser/accessibility/web_contents_accessibility_helper.cc?q=%22WebContentsAccessibilityHelper::HandleContentChanged%22">HandleContentChanged</a>
+  in web_contents_accessibility_helper.cc.</p>
 </li>
 <li><p>Text selection</p>
 <p>  Static text selection exists in Android, but not when a service like TalkBack
@@ -502,7 +506,7 @@ have to work in this area.</p>
 <li><p><strong>content_browsertests</strong><br>This target tests the BrowserAccessibilityManagerAndroid
 and BrowserAccessibilityAndroid classes via DumpAccessibilityTreeTests (same as the other platforms). However, Android does not run any DumpAccessibilityEventsTests because the events sent to the Android framework are handled within the Java-side code. This target cannot build the Java-side objects for accessibility, and so we use other targets for those cases.</p>
 </li>
-<li><p><strong>content_shell_test_apk</strong><br>This target will create/run an instance of a <code>WebContents</code>, which will construct a <code>WebContentsAccessibilityImpl</code> object along with a corresponding <code>web_contents_accessibility_base</code> object. This target is used to test the &quot;extra layer&quot; that exists only for Android. The accessibility tests in this target have parallels with those in the <code>content_browsertests</code> target.</p>
+<li><p><strong>content_shell_test_apk</strong><br>This target will create/run an instance of a <code>WebContents</code>, which will construct a <code>WebContentsAccessibilityImpl</code> object along with a corresponding <code>web_contents_accessibility_android</code> object. This target is used to test the &quot;extra layer&quot; that exists only for Android. The accessibility tests in this target have parallels with those in the <code>content_browsertests</code> target.</p>
 <ul>
 <li><p><em>WebContentsAccessibilityTest</em> - This test suite is used to test the methods of <code>WebContentsAccessibilityImpl.java</code>. It tests the various actions of performAction, construction of <code>AccessibilityEvents</code>, and various helper methods we use throughout the code.</p>
 </li>
